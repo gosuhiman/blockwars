@@ -145,6 +145,8 @@ const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
 // Miecze: im wyzszy poziom, tym lepszy miecz
 const SWORDS = {
+  // Miecz dzungli: z ziemi zabiera 3 serca, ale w podskoku az 10
+  jungle:  { level: 0.5, damage: 3, jump: 10, blade: 0x43a047, glow: 0x1b5e20, guard: 0x795548, name: 'miecz dżungli' },
   gold:    { level: 1, damage: 4, blade: 0xffc400, glow: 0x7a5200, guard: 0xb8860b, name: 'złoty miecz' },
   diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
   gem:     { level: 3, damage: 6, blade: 0x9e9e9e, glow: 0x222222, guard: 0x616161, name: 'szary miecz z klejnotami' },
@@ -614,6 +616,14 @@ function buildWorld(name) {
   }
 
   if (name === 'dzungla') {
+    // Skrzynia z mieczem dzungli stoi na kamiennej plycie gdzies w dzungli
+    const chestSpot = findSpot(world, 20, 4, 12) || { x: 25, z: 25 };
+    const slab = makeBox(4, 0.2, 4, 0x9e9e9e);
+    slab.position.set(chestSpot.x, 0.1, chestSpot.z);
+    slab.receiveShadow = true;
+    world.group.add(slab);
+    addChest(world, chestSpot.x, chestSpot.z, 'jungle');
+
     for (let i = 0; i < 70; i++) {
       const spot = findSpot(world, 5, 2.5);
       if (spot) addJungleTree(world, spot.x, spot.z);
@@ -841,6 +851,7 @@ function countKill(big) {
 let hasSword = false;
 let swordLevel = 0;   // 0 = brak, 1 = zloty, 2 = diamentowy
 let swordDamage = 0;  // ile serc zabiera Twoj miecz
+let jumpDamage = 0;   // ile serc zabiera cios w podskoku (miecz dzungli)
 let superJumps = 0;     // ile super skokow zostalo
 let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
 let spaceHeld = false;
@@ -863,6 +874,7 @@ function showPower() {
   const parts = [];
   if (superJumps > 0) parts.push('🚀 Super skok: ' + superJumps);
   if (doubleHit) parts.push('💥 Cios x2');
+  if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
   powerElement.textContent = parts.join('   ');
@@ -981,6 +993,8 @@ function openChest() {
   superJumps = SUPER_JUMPS;    // i dwa super skoki
   showPower();
   const reward = SWORDS[chest.reward];
+  const newJumpPower = reward && reward.jump && reward.jump > jumpDamage;
+  if (newJumpPower) jumpDamage = reward.jump; // moc ciosu w podskoku zostaje na zawsze
   if (reward && reward.level > swordLevel) {
     // Nowy, lepszy miecz
     hasSword = true;
@@ -991,7 +1005,11 @@ function openChest() {
     guard.material.color.set(reward.guard);
     gems.visible = chest.reward === 'gem';
     sword.visible = true;
-    showMessage('Masz ' + reward.name + '! Zabiera potworom ' + reward.damage + (reward.damage < 5 ? ' serca.' : ' serc.'));
+    showMessage(reward.jump
+      ? 'Masz ' + reward.name + '! W podskoku zabiera ' + reward.jump + ' serc, a z ziemi ' + reward.damage + '.'
+      : 'Masz ' + reward.name + '! Zabiera potworom ' + reward.damage + (reward.damage < 5 ? ' serca.' : ' serc.'));
+  } else if (newJumpPower) {
+    showMessage('Moc miecza dżungli! Cios w podskoku zabiera ' + reward.jump + ' serc.');
   } else {
     showMessage('Masz już lepszy miecz. Dostajesz tarczę na 10 sekund!');
   }
@@ -1025,7 +1043,10 @@ function punch() {
 
   const data = target.userData;
   // Po super skoku cios zabiera 2 razy wiecej (jeden raz)
-  const damage = (hasSword ? swordDamage : PUNCH_DAMAGE) * (doubleHit ? 2 : 1);
+  let baseDamage = hasSword ? swordDamage : PUNCH_DAMAGE;
+  // Miecz dzungli: cios w podskoku jest duzo mocniejszy
+  if (jumpDamage > 0 && !onGround) baseDamage = Math.max(baseDamage, jumpDamage);
+  const damage = baseDamage * (doubleHit ? 2 : 1);
   if (doubleHit) {
     doubleHit = false;
     showPower();
