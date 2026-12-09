@@ -2,9 +2,11 @@
 
 Gra 3D w przeglądarce o ludziku z klocków, który walczy z potworami w pięciu światach. Wszystkie pomysły na grę pochodzą od młodego projektanta, a kod powstał w rozmowie z Claude Code.
 
+**Zagraj w przeglądarce: https://gosuhiman.github.io/blockwars/**
+
 *A small browser 3D game (three.js, no build step) about a blocky hero fighting monsters across five worlds. The in-game text is in Polish.*
 
-## Jak uruchomić
+## Jak uruchomić lokalnie
 
 Gra to zwykłe pliki statyczne. Nie trzeba niczego instalować poza Node.js.
 
@@ -75,6 +77,7 @@ Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżung
 - `index.html`: strona i napisy na ekranie.
 - `main.js`: cała gra.
 - `server.js`: mały serwer do podglądu, bez zależności.
+- `.github/workflows/pages.yml`: publikacja na GitHub Pages po każdym wypchnięciu na `main`.
 - `vendor/three.module.js`: [three.js](https://threejs.org/) w wersji 0.170.0 (licencja MIT).
 
 Gra działa tylko w przeglądarce. Nie ma kont, zapisów ani połączeń z siecią. Wszystkie modele są zbudowane z klocków w kodzie, a dźwięki powstają w Web Audio.
