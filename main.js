@@ -99,6 +99,79 @@ scene.add(player);
 let walkTime = 0; // do machania rekami i nogami
 let swing = 0;
 
+// ---------- Potwory ----------
+const MONSTER_COUNT = 6;   // ile potworow
+const MONSTER_SPEED = 2.5; // jak szybko chodza
+const MONSTER_BLACK = 0x111111;
+const monsters = [];
+
+function makeMonster() {
+  const m = new THREE.Group();
+
+  const body = makeBox(0.8, 0.9, 0.45, MONSTER_BLACK);
+  body.position.y = 1.25;
+  m.add(body);
+
+  const mHead = makeBox(0.6, 0.55, 0.55, MONSTER_BLACK);
+  mHead.position.y = 2.0;
+  m.add(mHead);
+
+  // Swiecace czerwone oczy
+  const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+  for (const x of [-0.15, 0.15]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.04), eyeMaterial);
+    eye.position.set(x, 2.05, 0.29);
+    m.add(eye);
+  }
+  const glow = new THREE.PointLight(0xff0000, 3, 4);
+  glow.position.set(0, 2.05, 0.6);
+  m.add(glow);
+
+  const parts = {
+    armL: makeLimb(0.22, 1.0, 0.22, MONSTER_BLACK, -0.52, 1.7),
+    armR: makeLimb(0.22, 1.0, 0.22, MONSTER_BLACK, 0.52, 1.7),
+    legL: makeLimb(0.3, 0.8, 0.3, MONSTER_BLACK, -0.2, 0.8),
+    legR: makeLimb(0.3, 0.8, 0.3, MONSTER_BLACK, 0.2, 0.8),
+  };
+  m.add(parts.armL, parts.armR, parts.legL, parts.legR);
+  m.userData.parts = parts;
+  m.userData.walkTime = Math.random() * 10;
+  return m;
+}
+
+for (let i = 0; i < MONSTER_COUNT; i++) {
+  const monster = makeMonster();
+  // Potwory zaczynaja daleko od bohatera
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 20 + Math.random() * 30;
+  monster.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+  scene.add(monster);
+  monsters.push(monster);
+}
+
+function updateMonsters(dt) {
+  for (const monster of monsters) {
+    const toX = player.position.x - monster.position.x;
+    const toZ = player.position.z - monster.position.z;
+    const dist = Math.hypot(toX, toZ);
+    const parts = monster.userData.parts;
+    let mSwing = 0;
+    if (dist > 1.2) {
+      // Idzie w strone bohatera
+      monster.position.x += (toX / dist) * MONSTER_SPEED * dt;
+      monster.position.z += (toZ / dist) * MONSTER_SPEED * dt;
+      monster.userData.walkTime += dt * 8;
+      mSwing = Math.sin(monster.userData.walkTime) * 0.6;
+    }
+    monster.rotation.y = Math.atan2(toX, toZ);
+    parts.legL.rotation.x = mSwing;
+    parts.legR.rotation.x = -mSwing;
+    // Rece wyciagniete do przodu, jak u potwora
+    parts.armL.rotation.x = -1.3 - mSwing * 0.3;
+    parts.armR.rotation.x = -1.3 + mSwing * 0.3;
+  }
+}
+
 const SPEED = 6;       // jak szybko biega
 const JUMP = 8;        // jak wysoko skacze
 const GRAVITY = 20;    // jak mocno ciagnie w dol
@@ -157,6 +230,8 @@ function update(dt) {
     velocityY = 0;
     onGround = true;
   }
+
+  updateMonsters(dt);
 
   // Slonce idzie za bohaterem, zeby cien byl wszedzie
   sun.position.set(player.position.x + 10, 20, player.position.z + 8);
