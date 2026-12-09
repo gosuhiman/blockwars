@@ -210,6 +210,7 @@ function addCactus(world, x, z) {
   cactus.rotation.y = rand(0, Math.PI);
   world.group.add(cactus);
   world.obstacles.push({ x, z, half: 0.4 });
+  world.cacti.push({ x, z });
 }
 
 function addPyramid(world, x, z, size) {
@@ -351,7 +352,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -523,8 +524,8 @@ function showHearts() {
 }
 showHearts();
 
-function hitPlayer() {
-  hearts = Math.max(0, hearts - HIT_DAMAGE);
+function hitPlayer(damage = HIT_DAMAGE) {
+  hearts = Math.max(0, hearts - damage);
   safeTimer = SAFE_TIME;
   // Bohater podskakuje, kiedy potwor go zlapie
   velocityY = 7;
@@ -537,6 +538,26 @@ function hitPlayer() {
 }
 
 // ---------- Potwory ----------
+// ---------- Kaktusy ----------
+const CACTUS_DAMAGE = 5; // ile serc zabiera kaktus
+
+// Jesli bohater dotknie kaktusa, traci serca i odskakuje
+function checkCacti() {
+  if (safeTimer > 0) return;
+  for (const cactus of current.cacti) {
+    const dx = player.position.x - cactus.x;
+    const dz = player.position.z - cactus.z;
+    if (Math.abs(dx) < 0.9 && Math.abs(dz) < 0.9) {
+      hitPlayer(CACTUS_DAMAGE);
+      const dist = Math.hypot(dx, dz) || 1;
+      player.position.x += (dx / dist) * 1.5;
+      player.position.z += (dz / dist) * 1.5;
+      pushOutOfObstacles(player.position, 0.4);
+      return;
+    }
+  }
+}
+
 let punchTimer = 0; // ile jeszcze trwa machniecie reka
 let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
 
