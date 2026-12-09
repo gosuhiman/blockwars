@@ -143,7 +143,7 @@ const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
 const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
-const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
+const SWORD_DAMAGE = 5;    // ile serc zabiera diamentowy miecz
 const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
 const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
@@ -813,9 +813,10 @@ function showMessage(text) {
 
 // Miecz w prawej rece (widac go dopiero po otwarciu skrzyni)
 const sword = new THREE.Group();
-const blade = makeBox(0.1, 0.06, 1.3, 0xe0e6ee);
+const blade = makeBox(0.12, 0.06, 1.3, 0x40e0ff); // diamentowe ostrze
+blade.material.emissive.set(0x0a6f8a); // lekko swieci
 blade.position.z = 0.8;
-const guard = makeBox(0.45, 0.1, 0.1, 0xffd500);
+const guard = makeBox(0.45, 0.1, 0.1, 0x18a0c8);
 guard.position.z = 0.15;
 const handle = makeBox(0.1, 0.1, 0.25, 0x5d4037);
 sword.add(blade, guard, handle);
@@ -872,7 +873,7 @@ function openChest() {
   } else {
     hasSword = true;
     sword.visible = true;
-    showMessage('Masz miecz i tarczę na 10 sekund!');
+    showMessage('Masz diamentowy miecz! Zabiera potworom 5 serc.');
   }
 }
 
