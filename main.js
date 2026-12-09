@@ -206,9 +206,6 @@ function makeMonster() {
     eye.position.set(x, 2.05, 0.29);
     m.add(eye);
   }
-  const glow = new THREE.PointLight(0xff0000, 3, 4);
-  glow.position.set(0, 2.05, 0.6);
-  m.add(glow);
 
   const parts = {
     armL: makeLimb(0.22, 1.0, 0.22, MONSTER_BLACK, -0.52, 1.7),
