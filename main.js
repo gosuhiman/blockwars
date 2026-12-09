@@ -140,7 +140,8 @@ const WORLD_INFO = {
   swiatynia: { title: 'Świątynia Śmierci', sky: 0x1a0b1f, ground: 0x3a3340, sign: 0x000000, monsters: 3 },
 };
 const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
-const SPAWN_TIME = 8;      // co ile sekund z respawnu wychodzi potwor
+const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
+const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
 const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
 // Klawisze w domku: ktory klawisz przenosi do ktorego swiata
@@ -339,7 +340,7 @@ function addSpawner(world, x, z) {
   gate.add(glow);
   gate.position.set(x, 0, z);
   world.group.add(gate);
-  world.spawners.push({ x, z, timer: rand(1, SPAWN_TIME), glow });
+  world.spawners.push({ x, z, timer: SPAWN_TIME, bigTimer: BIG_SPAWN_TIME, glow });
 }
 
 // Skrzynia z otwieranym wiekiem
@@ -704,15 +705,25 @@ function updateSpawners(dt) {
   for (const spawner of current.spawners) {
     spawner.glow.material.opacity = 0.55 + Math.sin(performance.now() / 200) * 0.25;
     spawner.timer -= dt;
-    if (spawner.timer > 0) continue;
-    spawner.timer = SPAWN_TIME;
-    if (current.monsters.length >= MAX_MONSTERS) continue;
-    const monster = makeMonster();
-    monster.position.set(spawner.x, 0, spawner.z);
-    monster.scale.setScalar(0.1); // wyrasta z bramy
-    current.group.add(monster);
-    current.monsters.push(monster);
+    spawner.bigTimer -= dt;
+    if (spawner.timer <= 0) {
+      spawner.timer = SPAWN_TIME;
+      spawnFrom(spawner, false);
+    }
+    if (spawner.bigTimer <= 0) {
+      spawner.bigTimer = BIG_SPAWN_TIME;
+      spawnFrom(spawner, true); // wielki potwor
+    }
   }
+}
+
+function spawnFrom(spawner, big) {
+  if (current.monsters.length >= MAX_MONSTERS) return;
+  const monster = makeMonster(big);
+  monster.position.set(spawner.x, 0, spawner.z);
+  monster.scale.setScalar(0.1); // wyrasta z bramy
+  current.group.add(monster);
+  current.monsters.push(monster);
 }
 
 // Szuka zamknietej skrzyni, przy ktorej stoi bohater
