@@ -1,0 +1,80 @@
+# Blockwars
+
+Gra 3D w przeglądarce o ludziku z klocków, który walczy z potworami w pięciu światach. Wszystkie pomysły na grę pochodzą od młodego projektanta, a kod powstał w rozmowie z Claude Code.
+
+*A small browser 3D game (three.js, no build step) about a blocky hero fighting monsters across five worlds. The in-game text is in Polish.*
+
+## Jak uruchomić
+
+Gra to zwykłe pliki statyczne. Nie trzeba niczego instalować poza Node.js.
+
+```
+node server.js
+```
+
+Potem otwórz `http://localhost:8080`. Serwer działa tylko na tym komputerze (127.0.0.1).
+
+Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarcie `index.html` prosto z dysku nie zadziała, bo przeglądarka nie wczyta wtedy modułów.
+
+## Sterowanie
+
+| Klawisz | Co robi |
+| --- | --- |
+| W A S D lub strzałki | ruch |
+| 2 × szybko klawisz ruchu | szybszy bieg i pływanie |
+| Spacja | skok, a w locie wznoszenie |
+| T | wejście do domku, powrót do wioski |
+| A / D / F / G w domku | teleport: pustynia / morze / dżungla / Świątynia Śmierci |
+| prawy klawisz myszki | cios |
+| lewy klawisz myszki | otwarcie skrzyni |
+| Y | wypicie mikstury (latanie przez 10 sekund) |
+| P | postawienie wieżyczki |
+| Enter | nowa gra po przegranej |
+
+## Światy
+
+- **Wioska:** domki, przez które teleportujesz się do innych światów.
+- **Pustynia:** kaktusy, które kłują (5 serc), i piramidy z przejściem do skrzyni.
+- **Morze:** wyspy z palmami i woda, po której się pływa. Na jednej wysepce stoi skrzynia.
+- **Dżungla:** gęsty las ze skrzynią ukrytą na kamiennej płycie.
+- **Świątynia Śmierci:** portale, z których co 20 sekund wychodzi potwór, a co minutę duży potwór. Przy każdym portalu stoi skrzynia.
+
+## Potwory
+
+Na jednej mapie jest najwyżej 10 potworów.
+
+| Potwór | Serca | Zabiera | Co umie |
+| --- | --- | --- | --- |
+| czarny | 5 | 2 | goni bohatera |
+| duży niebieski z mieczem | 10 | 8 | jest wolniejszy, ale sięga dalej |
+| fioletowy z miksturą | 5 | 2 | lata, a po pokonaniu zostawia miksturę |
+| niebieski w podartym ubraniu | 5 | 2 | żyje w morzu, na lądzie traci 1 serce co 2 sekundy |
+
+## Bohater
+
+- Ma 20 serc. Po 5 sekundach spokoju wracają 2 serca.
+- Za pokonanego potwora dostaje 3 serca. Na mapach leżą też serduszka do zebrania.
+- Każda skrzynia daje tarczę na 10 sekund i 2 super skoki. Po super skoku następny cios jest podwójny.
+- Za 5 dużych i 20 małych potworów dostaje tarczę na 60 sekund.
+- Za 1 dużego, 2 fioletowe albo 5 małych potworów dostaje 2 wieżyczki. Wieżyczka strzela co sekundę i zabiera 2 serca, a potwory mogą ją zniszczyć.
+
+## Miecze
+
+| Miecz | Gdzie | Zabiera |
+| --- | --- | --- |
+| pięść | od początku | 2 serca |
+| miecz dżungli | dżungla | 3 serca, a w podskoku 10 |
+| złoty | piramidy na pustyni | 4 serca |
+| diamentowy | Świątynia Śmierci | 5 serc |
+| szary z klejnotami | wysepka na morzu | 6 serc |
+
+Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżungli zostaje na zawsze.
+
+## Technikalia
+
+- `index.html`: strona i napisy na ekranie.
+- `main.js`: cała gra.
+- `server.js`: mały serwer do podglądu, bez zależności.
+- `vendor/three.module.js`: [three.js](https://threejs.org/) w wersji 0.170.0 (licencja MIT).
+
+Gra działa tylko w przeglądarce. Nie ma kont, zapisów ani połączeń z siecią. Wszystkie modele są zbudowane z klocków w kodzie, a dźwięki powstają w Web Audio.
