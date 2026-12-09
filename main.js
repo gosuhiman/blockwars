@@ -144,6 +144,9 @@ const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
 const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
+const SHIELD_TIME = 10;    // ile sekund po otwarciu skrzyni potwory nie moga atakowac
+const PICKUP_COUNT = 15;   // ile serduszek lezy w kazdym swiecie
+const PICKUP_BACK_TIME = 30; // po ilu sekundach zebrane serduszko pojawia sie w nowym miejscu
 // Klawisze w domku: ktory klawisz przenosi do ktorego swiata
 const TRAVEL_KEYS = { KeyA: 'pustynia', KeyD: 'morze', KeyF: 'dzungla', KeyG: 'swiatynia' };
 
@@ -364,6 +367,24 @@ function addChest(world, x, z) {
   world.chests.push({ x, z, lid, opened: false });
 }
 
+// Robi serduszko z klockow
+function makeHeart() {
+  const heart = new THREE.Group();
+  const RED = 0xff1744;
+  const rows = [ // [x, y, szerokosc]
+    [-0.2, 0.3, 0.3], [0.2, 0.3, 0.3],
+    [0, 0.15, 0.8],
+    [0, 0, 0.55],
+    [0, -0.15, 0.3],
+  ];
+  for (const [x, y, width] of rows) {
+    const part = makeBox(width, 0.16, 0.2, RED);
+    part.position.set(x, y, 0);
+    heart.add(part);
+  }
+  return heart;
+}
+
 // Robi miecz: ostrze, jelec i raczke
 function makeSword() {
   const group = new THREE.Group();
@@ -458,7 +479,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], spawners: [], chests: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], spawners: [], chests: [], pickups: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -530,6 +551,16 @@ function buildWorld(name) {
         addChest(world, spot.x + 3.4, spot.z); // skrzynia stoi obok respawnu
       }
     }
+  }
+
+  // Serduszka do zbierania
+  for (let i = 0; i < PICKUP_COUNT; i++) {
+    const spot = findSpot(world, 4, 1.5);
+    if (!spot) continue;
+    const mesh = makeHeart();
+    mesh.position.set(spot.x, 1, spot.z);
+    world.group.add(mesh);
+    world.pickups.push({ mesh, hiddenTimer: 0 });
   }
 
   for (let i = 0; i < info.monsters + BIG_MONSTER_COUNT; i++) {
@@ -680,6 +711,42 @@ function checkCacti() {
 
 // ---------- Respawny, skrzynie i miecz ----------
 let hasSword = false;
+let shieldTimer = 0; // ile sekund jeszcze dziala tarcza
+const shieldElement = document.getElementById('shield');
+
+// Niebieska banka dookola bohatera, kiedy dziala tarcza
+const bubble = new THREE.Mesh(
+  new THREE.SphereGeometry(1.5, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.3, depthWrite: false })
+);
+bubble.position.y = 1;
+bubble.visible = false;
+player.add(bubble);
+
+// Serduszka kreca sie, a kiedy na nie wejdziesz, dostajesz 1 serce
+function updatePickups(dt) {
+  for (const pickup of current.pickups) {
+    if (pickup.hiddenTimer > 0) {
+      pickup.hiddenTimer -= dt;
+      if (pickup.hiddenTimer <= 0) {
+        // Serduszko wraca w nowym miejscu
+        const spot = findSpot(current, 0, 1.5);
+        if (spot) pickup.mesh.position.set(spot.x, 1, spot.z);
+        pickup.mesh.visible = true;
+      }
+      continue;
+    }
+    pickup.mesh.rotation.y += dt * 2;
+    pickup.mesh.position.y = 1 + Math.sin(performance.now() / 300 + pickup.mesh.position.x) * 0.15;
+    const dist = Math.hypot(player.position.x - pickup.mesh.position.x, player.position.z - pickup.mesh.position.z);
+    if (dist < 1 && hearts < MAX_HEARTS) {
+      hearts += 1;
+      showHearts();
+      pickup.mesh.visible = false;
+      pickup.hiddenTimer = PICKUP_BACK_TIME;
+    }
+  }
+}
 let messageText = '';  // napis na dole ekranu, np. "Masz miecz!"
 let messageTimer = 0;
 
@@ -741,12 +808,13 @@ function openChest() {
   if (!chest) return;
   chest.opened = true;
   chest.lid.rotation.x = -1.9; // wieko sie otwiera
+  shieldTimer = SHIELD_TIME;   // tarcza: potwory nie moga atakowac
   if (hasSword) {
-    showMessage('Ta skrzynia jest pusta. Masz już miecz!');
+    showMessage('Tarcza! Przez 10 sekund potwory nie mogą Cię atakować.');
   } else {
     hasSword = true;
     sword.visible = true;
-    showMessage('Masz miecz! Teraz cios zabiera potworowi 3 serca.');
+    showMessage('Masz miecz i tarczę na 10 sekund!');
   }
 }
 
@@ -825,7 +893,7 @@ function updateMonsters(dt) {
 
     // Potwor zlapal bohatera (mozna go przeskoczyc!)
     const reach = 0.9 + 0.5 * monster.userData.baseScale; // wielki potwor siega dalej
-    if (dist < reach && player.position.y < 2.2 * monster.userData.baseScale && safeTimer <= 0 && !gameOver) {
+    if (dist < reach && player.position.y < 2.2 * monster.userData.baseScale && safeTimer <= 0 && shieldTimer <= 0 && !gameOver) {
       hitPlayer(monster.userData.damage);
       // Potwor odskakuje do tylu
       const away = dist > 0.001 ? 4 / dist : 0;
@@ -1006,6 +1074,13 @@ function update(dt) {
     onGround = true;
   }
 
+  // Tarcza po otwarciu skrzyni
+  if (shieldTimer > 0) shieldTimer -= dt;
+  bubble.visible = shieldTimer > 0;
+  const shieldText = shieldTimer > 0 ? '🛡️ ' + Math.ceil(shieldTimer) : '';
+  if (shieldElement.textContent !== shieldText) shieldElement.textContent = shieldText;
+
+  updatePickups(dt);
   updateSpawners(dt);
   updateMonsters(dt);
 
