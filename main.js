@@ -791,6 +791,7 @@ function update(dt) {
   player.position.x = THREE.MathUtils.clamp(player.position.x, -limit, limit);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -limit, limit);
   pushOutOfObstacles(player.position, 0.4);
+  checkCacti();
 
   // Skok
   const floorY = swimming ? WATER_DEPTH : 0; // w wodzie postac sie zanurza
