@@ -160,7 +160,9 @@ const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
 const FLY_TIME = 10;                   // ile sekund latasz po wypiciu mikstury
 const FLY_MAX_HEIGHT = 14;             // jak wysoko mozna wleciec
-const BIG_KILLS_PER_TURRET = 2; // za ile duzych potworow dostajesz wiezyczke
+// Wiezyczki dostajesz za pokonane potwory:
+const TURRET_REWARD = 2;        // ile wiezyczek dostajesz naraz
+const TURRET_KILLS = { big: 1, magic: 2, small: 5 }; // za 1 duzego, 2 magiczne (z mikstura) albo 5 malych
 const TURRET_DAMAGE = 2;        // ile serc zabiera strzal wiezyczki
 const TURRET_RANGE = 14;        // jak daleko strzela
 const TURRET_RELOAD = 1;        // co ile sekund strzela
@@ -1129,15 +1131,14 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
       showPower();
       showMessage('Masz miksturę! Naciśnij Y, żeby ją wypić i latać.');
     }
-    if (data.baseScale > 1) {
-      // Za kazde 2 duze potwory dostajesz wiezyczke
-      bigKillsForTurret += 1;
-      if (bigKillsForTurret >= BIG_KILLS_PER_TURRET) {
-        bigKillsForTurret = 0;
-        turretsReady += 1;
-        showPower();
-        showMessage('Masz wieżyczkę! Naciśnij P, żeby ją postawić.');
-      }
+    // Wiezyczki: 2 sztuki za 1 duzego potwora, za 2 magiczne albo za 5 malych
+    const kind = data.baseScale > 1 ? 'big' : data.potion ? 'magic' : 'small';
+    turretKills[kind] += 1;
+    if (turretKills[kind] >= TURRET_KILLS[kind]) {
+      turretKills[kind] = 0;
+      turretsReady += TURRET_REWARD;
+      showPower();
+      showMessage('Masz ' + TURRET_REWARD + ' wieżyczki! Naciśnij P, żeby postawić.');
     }
     if (countKill(data.baseScale > 1)) {
       showMessage('Zadanie zrobione! Tarcza ochronna na 60 sekund!');
@@ -1157,7 +1158,7 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
 
 // ---------- Wiezyczki ----------
 let turretsReady = 0;      // ile wiezyczek mozesz postawic
-let bigKillsForTurret = 0; // ile duzych potworow pokonales od ostatniej wiezyczki
+const turretKills = { big: 0, magic: 0, small: 0 }; // ile potworow pokonales od ostatniej nagrody
 
 // Stawia wiezyczke przed bohaterem
 function placeTurret() {
