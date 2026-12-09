@@ -127,7 +127,7 @@ const BIG_MONSTER_HEARTS = 10;  // ile serc ma wielki potwor
 const BIG_MONSTER_DAMAGE = 8;   // ile serc zabiera wielki potwor
 const BIG_MONSTER_SPEED = 2;    // wielki potwor chodzi troche wolniej
 const BIG_MONSTER_SIZE = 1.7;   // ile razy jest wiekszy
-const BIG_MONSTER_COLOR = 0x5a0000; // ciemnoczerwony
+const BIG_MONSTER_COLOR = 0x1565c0; // niebieski
 const PUNCH_DAMAGE = 2;    // ile serc zabiera Twoj cios
 const PUNCH_RANGE = 3;     // jak daleko siega cios
 const PUNCH_WAIT = 0.35;   // ile sekund miedzy ciosami
@@ -363,6 +363,18 @@ function addChest(world, x, z) {
   world.chests.push({ x, z, lid, opened: false });
 }
 
+// Robi miecz: ostrze, jelec i raczke
+function makeSword() {
+  const group = new THREE.Group();
+  const swordBlade = makeBox(0.1, 0.06, 1.3, 0xe0e6ee);
+  swordBlade.position.z = 0.8;
+  const swordGuard = makeBox(0.45, 0.1, 0.1, 0xffd500);
+  swordGuard.position.z = 0.15;
+  const swordHandle = makeBox(0.1, 0.1, 0.25, 0x5d4037);
+  group.add(swordBlade, swordGuard, swordHandle);
+  return group;
+}
+
 // Robi potwora. big = true robi wielkiego, groznego potwora.
 function makeMonster(big = false) {
   const m = new THREE.Group();
@@ -402,6 +414,13 @@ function makeMonster(big = false) {
   };
   m.add(parts.armL, parts.armR, parts.legL, parts.legR);
   m.userData.parts = parts;
+
+  if (big) {
+    // Wielki potwor trzyma miecz w prawej rece
+    const monsterSword = makeSword();
+    monsterSword.position.set(0, -0.95, 0.05);
+    parts.armR.add(monsterSword);
+  }
   m.userData.walkTime = Math.random() * 10;
 
   // Serca potwora: czerwone klocki nad glowa
