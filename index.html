@@ -13,7 +13,20 @@
       text-shadow: 0 2px 4px rgba(0, 0, 0, .6);
       user-select: none;
     }
-    #hearts { margin-top: 8px; font-size: 22px; max-width: 340px; line-height: 1.3; }
+    #top {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      text-align: center; color: #fff; user-select: none;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, .6);
+    }
+    #heartcount { font: bold 40px sans-serif; }
+    #hearts { font-size: 16px; white-space: nowrap; }
+    #world { margin-top: 8px; font-size: 22px; color: #fff59d; }
+    #hint {
+      position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+      display: none; padding: 12px 22px; border-radius: 12px;
+      background: rgba(0, 0, 0, .65); color: #fff; font: bold 24px sans-serif;
+      user-select: none;
+    }
     #gameover {
       position: fixed; inset: 0; display: none;
       align-items: center; justify-content: center; text-align: center;
@@ -27,9 +40,14 @@
 </head>
 <body>
   <div id="info">
-    Strzałki lub WASD = ruch &nbsp;|&nbsp; Spacja = skok
+    Strzałki lub WASD = ruch &nbsp;|&nbsp; Spacja = skok &nbsp;|&nbsp; T = wejdź do domku
+    <div id="world"></div>
+  </div>
+  <div id="top">
+    <div id="heartcount"></div>
     <div id="hearts"></div>
   </div>
+  <div id="hint"></div>
   <div id="gameover">
     <div>
       <h1>Koniec gry!</h1>

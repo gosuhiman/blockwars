@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 // ---------- Scena, kamera, obraz ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb); // niebo
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
 
@@ -31,17 +30,15 @@ sun.shadow.camera.bottom = -30;
 scene.add(sun);
 scene.add(sun.target);
 
-// ---------- Ziemia ----------
-const GROUND_SIZE = 120; // wielkosc mapy
-const ground = new THREE.Mesh(
-  new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
-  new THREE.MeshStandardMaterial({ color: 0x4caf50 })
-);
-ground.position.y = -0.5;
-ground.receiveShadow = true;
-scene.add(ground);
+// ---------- Pomocnicy ----------
+function rand(min, max) {
+  return min + Math.random() * (max - min);
+}
 
-// ---------- Bohater (klocek) ----------
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 // Robi jeden klocek w podanym kolorze
 function makeBox(w, h, d, color) {
   const box = new THREE.Mesh(
@@ -62,6 +59,7 @@ function makeLimb(w, h, d, color, x, y) {
   return pivot;
 }
 
+// ---------- Bohater ----------
 const SKIN = 0xffcc99;   // skora
 const SHIRT = 0xff3b30;  // koszulka
 const PANTS = 0x2255cc;  // spodnie
@@ -109,24 +107,57 @@ player.add(armL, armR, legL, legR);
 
 scene.add(player);
 
-// ---------- Domki ----------
-const HOUSE_COUNT = 14; // ile domkow
-const HOUSE_SIZE = 4;   // szerokosc domku
+const SPEED = 6;       // jak szybko biega
+const JUMP = 8;        // jak wysoko skacze
+const GRAVITY = 20;    // jak mocno ciagnie w dol
+let velocityY = 0;
+let onGround = true;
+let walkTime = 0; // do machania rekami i nogami
+let swing = 0;
+
+// ---------- Swiaty (mapy) ----------
+const GROUND_SIZE = 120; // wielkosc mapy
+const HOUSE_SIZE = 4;    // szerokosc domku
+const MONSTER_SPEED = 2.5; // jak szybko chodza potwory
+const MONSTER_BLACK = 0x111111;
+
+const WORLD_INFO = {
+  wioska:   { title: 'Wioska',   sky: 0x87ceeb, ground: 0x4caf50, sign: 0xffffff, monsters: 18 },
+  pustynia: { title: 'Pustynia', sky: 0xffe0a3, ground: 0xe8c872, sign: 0xffc107, monsters: 10 },
+  morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 10 },
+  dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 10 },
+};
+const TRAVEL_WORLDS = ['pustynia', 'morze', 'dzungla']; // dokad prowadza domki w wiosce
+
 const WALL_COLORS = [0xf5deb3, 0xffe082, 0xffab91, 0xb3e5fc, 0xe1bee7, 0xffffff];
 const ROOF_COLORS = [0xb71c1c, 0x6d4c41, 0x37474f];
-const houses = []; // srodki domkow, zeby nie dalo sie przez nie przechodzic
 
-function makeHouse() {
+// Szuka wolnego miejsca na mapie: nie na srodku i nie na innych rzeczach
+function findSpot(world, awayFromStart, space, margin = 6) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const range = GROUND_SIZE - margin * 2;
+    const x = (Math.random() - 0.5) * range;
+    const z = (Math.random() - 0.5) * range;
+    if (Math.hypot(x, z) < awayFromStart) continue;
+    if (world.obstacles.every(o => Math.hypot(o.x - x, o.z - z) > o.half + space)) {
+      return { x, z };
+    }
+  }
+  return null;
+}
+
+// Domek. "target" mowi, do jakiego swiata prowadzi.
+function addHouse(world, x, z, target) {
   const house = new THREE.Group();
 
-  const walls = makeBox(HOUSE_SIZE, 3, HOUSE_SIZE, WALL_COLORS[Math.floor(Math.random() * WALL_COLORS.length)]);
+  const walls = makeBox(HOUSE_SIZE, 3, HOUSE_SIZE, pick(WALL_COLORS));
   walls.position.y = 1.5;
   walls.receiveShadow = true;
   house.add(walls);
 
   const roof = new THREE.Mesh(
     new THREE.ConeGeometry(HOUSE_SIZE * 0.85, 2, 4),
-    new THREE.MeshStandardMaterial({ color: ROOF_COLORS[Math.floor(Math.random() * ROOF_COLORS.length)] })
+    new THREE.MeshStandardMaterial({ color: pick(ROOF_COLORS) })
   );
   roof.position.y = 4;
   roof.rotation.y = Math.PI / 4;
@@ -137,56 +168,122 @@ function makeHouse() {
   door.position.set(0, 0.85, HOUSE_SIZE / 2);
   house.add(door);
 
-  for (const x of [-1.2, 1.2]) {
-    const windowBox = makeBox(0.8, 0.8, 0.1, 0x81d4fa);
-    windowBox.position.set(x, 1.8, HOUSE_SIZE / 2);
+  // Kolorowa tabliczka nad drzwiami pokazuje, dokad prowadzi domek
+  const sign = makeBox(1.1, 0.5, 0.12, WORLD_INFO[target].sign);
+  sign.position.set(0, 2.2, HOUSE_SIZE / 2);
+  house.add(sign);
+
+  for (const wx of [-1.3, 1.3]) {
+    const windowBox = makeBox(0.7, 0.8, 0.1, 0x81d4fa);
+    windowBox.position.set(wx, 1.6, HOUSE_SIZE / 2);
     house.add(windowBox);
   }
-  return house;
+
+  house.position.set(x, 0, z);
+  world.group.add(house);
+  world.obstacles.push({ x, z, half: HOUSE_SIZE / 2 });
+  world.doors.push({ x, z, half: HOUSE_SIZE / 2, target });
 }
 
-for (let i = 0; i < HOUSE_COUNT; i++) {
-  // Szukamy wolnego miejsca: nie na srodku i nie na innym domku
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const range = GROUND_SIZE - HOUSE_SIZE * 2;
-    const x = (Math.random() - 0.5) * range;
-    const z = (Math.random() - 0.5) * range;
-    const farFromStart = Math.hypot(x, z) > 8;
-    const farFromHouses = houses.every(h => Math.hypot(h.x - x, h.z - z) > HOUSE_SIZE * 2);
-    if (farFromStart && farFromHouses) {
-      const house = makeHouse();
-      house.position.set(x, 0, z);
-      scene.add(house);
-      houses.push({ x, z });
-      break;
-    }
+function addCactus(world, x, z) {
+  const cactus = new THREE.Group();
+  const height = rand(1.8, 3.2);
+  const trunk = makeBox(0.5, height, 0.5, 0x2e8b3a);
+  trunk.position.y = height / 2;
+  cactus.add(trunk);
+  const arm1 = makeBox(0.9, 0.3, 0.3, 0x2e8b3a);
+  arm1.position.set(0.5, height * 0.55, 0);
+  const arm1up = makeBox(0.3, 0.8, 0.3, 0x2e8b3a);
+  arm1up.position.set(0.8, height * 0.55 + 0.4, 0);
+  const arm2 = makeBox(0.9, 0.3, 0.3, 0x2e8b3a);
+  arm2.position.set(-0.5, height * 0.4, 0);
+  const arm2up = makeBox(0.3, 0.7, 0.3, 0x2e8b3a);
+  arm2up.position.set(-0.8, height * 0.4 + 0.35, 0);
+  cactus.add(arm1, arm1up, arm2, arm2up);
+  cactus.position.set(x, 0, z);
+  cactus.rotation.y = rand(0, Math.PI);
+  world.group.add(cactus);
+  world.obstacles.push({ x, z, half: 0.4 });
+}
+
+function addPyramid(world, x, z, size) {
+  const pyramid = new THREE.Mesh(
+    new THREE.ConeGeometry(size / Math.SQRT2, size * 0.7, 4),
+    new THREE.MeshStandardMaterial({ color: 0xd9a441 })
+  );
+  pyramid.position.set(x, size * 0.35, z);
+  pyramid.rotation.y = Math.PI / 4;
+  pyramid.castShadow = true;
+  pyramid.receiveShadow = true;
+  world.group.add(pyramid);
+  world.obstacles.push({ x, z, half: size / 2 });
+}
+
+function addRock(world, x, z) {
+  const size = rand(0.7, 1.6);
+  const rock = makeBox(size, size * 0.7, size, 0x8d8d8d);
+  rock.position.set(x, size * 0.35, z);
+  rock.rotation.y = rand(0, Math.PI);
+  world.group.add(rock);
+  world.obstacles.push({ x, z, half: size / 2 });
+}
+
+function addJungleTree(world, x, z) {
+  const tree = new THREE.Group();
+  const height = rand(5.5, 8);
+  const trunk = makeBox(0.6, height, 0.6, 0x5d4037);
+  trunk.position.y = height / 2;
+  tree.add(trunk);
+  const leaves = makeBox(3.2, 1.6, 3.2, 0x1b8a2f);
+  leaves.position.y = height + 0.4;
+  tree.add(leaves);
+  const top = makeBox(2, 1.2, 2, 0x35a845);
+  top.position.y = height + 1.7;
+  tree.add(top);
+  tree.position.set(x, 0, z);
+  world.group.add(tree);
+  world.obstacles.push({ x, z, half: 0.4 });
+}
+
+function addBush(world, x, z) {
+  const size = rand(0.6, 1.2);
+  const bush = makeBox(size * 1.4, size, size * 1.4, pick([0x2fa84a, 0x43c463, 0x1f8f3a]));
+  bush.position.set(x, size / 2, z);
+  world.group.add(bush); // przez krzaki mozna przechodzic
+}
+
+function addPalm(world, x, z) {
+  const palm = new THREE.Group();
+  const height = rand(3, 4.5);
+  const trunk = makeBox(0.35, height, 0.35, 0x8d6e63);
+  trunk.position.y = height / 2;
+  palm.add(trunk);
+  for (let i = 0; i < 4; i++) {
+    const leaf = makeBox(2.2, 0.12, 0.6, 0x2fa84a);
+    leaf.position.set(Math.cos(i * Math.PI / 2) * 1.1, height, Math.sin(i * Math.PI / 2) * 1.1);
+    leaf.rotation.y = -i * Math.PI / 2;
+    palm.add(leaf);
+  }
+  palm.position.set(x, 0, z);
+  world.group.add(palm);
+  world.obstacles.push({ x, z, half: 0.3 });
+}
+
+function addIsland(world, x, z, radius) {
+  const island = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius + 0.6, 0.3, 24),
+    new THREE.MeshStandardMaterial({ color: 0xf0d58a })
+  );
+  island.position.set(x, 0, z);
+  island.receiveShadow = true;
+  world.group.add(island);
+  const palms = Math.max(1, Math.floor(radius / 2.5));
+  for (let i = 0; i < palms; i++) {
+    const angle = rand(0, Math.PI * 2);
+    const distance = rand(0, radius * 0.6);
+    addPalm(world, x + Math.cos(angle) * distance, z + Math.sin(angle) * distance);
   }
 }
-
-// Wypycha postac z domku, zeby nie przechodzila przez sciany
-function pushOutOfHouses(position, radius) {
-  const half = HOUSE_SIZE / 2 + radius;
-  for (const h of houses) {
-    const dx = position.x - h.x;
-    const dz = position.z - h.z;
-    if (Math.abs(dx) < half && Math.abs(dz) < half) {
-      if (half - Math.abs(dx) < half - Math.abs(dz)) {
-        position.x = h.x + Math.sign(dx || 1) * half;
-      } else {
-        position.z = h.z + Math.sign(dz || 1) * half;
-      }
-    }
-  }
-}
-
-let walkTime = 0; // do machania rekami i nogami
-let swing = 0;
-
-// ---------- Potwory ----------
-const MONSTER_COUNT = 18;  // ile potworow
-const MONSTER_SPEED = 2.5; // jak szybko chodza
-const MONSTER_BLACK = 0x111111;
-const monsters = [];
 
 function makeMonster() {
   const m = new THREE.Group();
@@ -219,14 +316,161 @@ function makeMonster() {
   return m;
 }
 
-for (let i = 0; i < MONSTER_COUNT; i++) {
-  const monster = makeMonster();
-  // Potwory zaczynaja daleko od bohatera
-  const angle = Math.random() * Math.PI * 2;
-  const distance = 20 + Math.random() * 30;
-  monster.position.set(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
-  scene.add(monster);
-  monsters.push(monster);
+// Stawia potwora daleko od podanego miejsca
+function placeMonsterFarFrom(monster, x, z) {
+  const limit = GROUND_SIZE / 2 - 2;
+  const angle = rand(0, Math.PI * 2);
+  const distance = rand(20, 45);
+  monster.position.set(
+    THREE.MathUtils.clamp(x + Math.cos(angle) * distance, -limit, limit),
+    0,
+    THREE.MathUtils.clamp(z + Math.sin(angle) * distance, -limit, limit)
+  );
+}
+
+// Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
+function buildWorld(name) {
+  const info = WORLD_INFO[name];
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], lastPosition: null };
+
+  const ground = new THREE.Mesh(
+    new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
+    new THREE.MeshStandardMaterial({ color: info.ground })
+  );
+  ground.position.y = -0.5;
+  ground.receiveShadow = true;
+  world.group.add(ground);
+
+  if (name === 'wioska') {
+    for (let i = 0; i < 15; i++) {
+      const spot = findSpot(world, 8, 6);
+      if (spot) addHouse(world, spot.x, spot.z, TRAVEL_WORLDS[i % TRAVEL_WORLDS.length]);
+    }
+  } else {
+    // Domek powrotny do wioski, zaraz obok miejsca startu
+    addHouse(world, 0, -8, 'wioska');
+  }
+
+  if (name === 'pustynia') {
+    for (let i = 0; i < 5; i++) {
+      const size = rand(7, 12);
+      const spot = findSpot(world, 16, size / 2 + 4, 10);
+      if (spot) addPyramid(world, spot.x, spot.z, size);
+    }
+    for (let i = 0; i < 30; i++) {
+      const spot = findSpot(world, 5, 2);
+      if (spot) addCactus(world, spot.x, spot.z);
+    }
+    for (let i = 0; i < 18; i++) {
+      const spot = findSpot(world, 5, 2);
+      if (spot) addRock(world, spot.x, spot.z);
+    }
+  }
+
+  if (name === 'morze') {
+    addIsland(world, 0, -3, 11); // wyspa startowa z domkiem
+    for (let i = 0; i < 9; i++) {
+      const radius = rand(4, 8);
+      const spot = findSpot(world, 22, radius + 3, 10);
+      if (spot) addIsland(world, spot.x, spot.z, radius);
+    }
+    for (let i = 0; i < 12; i++) {
+      const spot = findSpot(world, 14, 2);
+      if (spot) addRock(world, spot.x, spot.z);
+    }
+  }
+
+  if (name === 'dzungla') {
+    for (let i = 0; i < 70; i++) {
+      const spot = findSpot(world, 5, 2.5);
+      if (spot) addJungleTree(world, spot.x, spot.z);
+    }
+    for (let i = 0; i < 60; i++) {
+      const spot = findSpot(world, 3, 1);
+      if (spot) addBush(world, spot.x, spot.z);
+    }
+  }
+
+  for (let i = 0; i < info.monsters; i++) {
+    const monster = makeMonster();
+    placeMonsterFarFrom(monster, 0, 0);
+    world.group.add(monster);
+    world.monsters.push(monster);
+  }
+
+  return world;
+}
+
+const worlds = {};  // swiaty, ktore juz zbudowalismy
+let current = null; // swiat, w ktorym teraz jestesmy
+
+const worldElement = document.getElementById('world');
+const hintElement = document.getElementById('hint');
+
+function goToWorld(name) {
+  if (current) {
+    current.lastPosition = player.position.clone();
+    scene.remove(current.group);
+  }
+  if (!worlds[name]) worlds[name] = buildWorld(name);
+  current = worlds[name];
+  scene.add(current.group);
+  scene.background = new THREE.Color(current.info.sky);
+  worldElement.textContent = 'Świat: ' + current.info.title;
+
+  // Wracamy tam, gdzie bylismy ostatnio, albo na srodek mapy
+  if (current.lastPosition) {
+    player.position.copy(current.lastPosition);
+  } else {
+    player.position.set(0, 0, 0);
+  }
+  player.position.y = 0;
+  velocityY = 0;
+  onGround = true;
+  safeTimer = 2; // chwila spokoju po wejsciu
+
+  // Potwory, ktore stoja za blisko, odsuwamy
+  for (const monster of current.monsters) {
+    if (Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z) < 12) {
+      placeMonsterFarFrom(monster, player.position.x, player.position.z);
+    }
+  }
+}
+
+// Wypycha postac z domkow, drzew i skal, zeby przez nie nie przechodzila
+function pushOutOfObstacles(position, radius) {
+  for (const o of current.obstacles) {
+    const half = o.half + radius;
+    const dx = position.x - o.x;
+    const dz = position.z - o.z;
+    if (Math.abs(dx) < half && Math.abs(dz) < half) {
+      if (half - Math.abs(dx) < half - Math.abs(dz)) {
+        position.x = o.x + Math.sign(dx || 1) * half;
+      } else {
+        position.z = o.z + Math.sign(dz || 1) * half;
+      }
+    }
+  }
+}
+
+// Szuka domku, przy ktorym stoi bohater
+function findNearDoor() {
+  for (const door of current.doors) {
+    const reach = door.half + 1.5;
+    if (Math.abs(player.position.x - door.x) < reach && Math.abs(player.position.z - door.z) < reach) {
+      return door;
+    }
+  }
+  return null;
+}
+
+let nearDoor = null;
+let hintText = '';
+function showHint(text) {
+  if (text === hintText) return;
+  hintText = text;
+  hintElement.textContent = text;
+  hintElement.style.display = text ? 'block' : 'none';
 }
 
 // ---------- Serca ----------
@@ -239,7 +483,10 @@ let gameOver = false;
 const heartsElement = document.getElementById('hearts');
 const gameOverElement = document.getElementById('gameover');
 
+const heartCountElement = document.getElementById('heartcount');
+
 function showHearts() {
+  heartCountElement.textContent = '❤️ ' + hearts + ' / ' + MAX_HEARTS;
   heartsElement.textContent = '❤️'.repeat(hearts) + '🖤'.repeat(MAX_HEARTS - hearts);
 }
 showHearts();
@@ -247,6 +494,9 @@ showHearts();
 function hitPlayer() {
   hearts = Math.max(0, hearts - HIT_DAMAGE);
   safeTimer = SAFE_TIME;
+  // Bohater podskakuje, kiedy potwor go zlapie
+  velocityY = 7;
+  onGround = false;
   showHearts();
   if (hearts === 0) {
     gameOver = true;
@@ -254,12 +504,9 @@ function hitPlayer() {
   }
 }
 
-window.addEventListener('keydown', (e) => {
-  if (gameOver && e.code === 'Enter') location.reload();
-});
-
+// ---------- Potwory ----------
 function updateMonsters(dt) {
-  for (const monster of monsters) {
+  for (const monster of current.monsters) {
     const toX = player.position.x - monster.position.x;
     const toZ = player.position.z - monster.position.z;
     const dist = Math.hypot(toX, toZ);
@@ -271,16 +518,17 @@ function updateMonsters(dt) {
       const away = dist > 0.001 ? 4 / dist : 0;
       monster.position.x -= toX * away;
       monster.position.z -= toZ * away;
-      pushOutOfHouses(monster.position, 0.5);
+      pushOutOfObstacles(monster.position, 0.5);
       continue;
     }
+
     const parts = monster.userData.parts;
     let mSwing = 0;
     if (dist > 1.2) {
       // Idzie w strone bohatera
       monster.position.x += (toX / dist) * MONSTER_SPEED * dt;
       monster.position.z += (toZ / dist) * MONSTER_SPEED * dt;
-      pushOutOfHouses(monster.position, 0.5);
+      pushOutOfObstacles(monster.position, 0.5);
       monster.userData.walkTime += dt * 8;
       mSwing = Math.sin(monster.userData.walkTime) * 0.6;
     }
@@ -293,17 +541,14 @@ function updateMonsters(dt) {
   }
 }
 
-const SPEED = 6;       // jak szybko biega
-const JUMP = 8;        // jak wysoko skacze
-const GRAVITY = 20;    // jak mocno ciagnie w dol
-let velocityY = 0;
-let onGround = true;
-
 // ---------- Klawiatura ----------
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (gameOver && e.code === 'Enter') location.reload();
+  // T = wejdz do domku
+  if (e.code === 'KeyT' && !e.repeat && !gameOver && nearDoor) goToWorld(nearDoor.target);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -346,7 +591,7 @@ function update(dt) {
   const limit = GROUND_SIZE / 2 - 0.5;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -limit, limit);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -limit, limit);
-  pushOutOfHouses(player.position, 0.4);
+  pushOutOfObstacles(player.position, 0.4);
 
   // Skok
   if (keys.has('Space') && onGround) {
@@ -363,6 +608,17 @@ function update(dt) {
 
   updateMonsters(dt);
 
+  // Czy stoimy przy domku?
+  nearDoor = findNearDoor();
+  if (nearDoor) {
+    const title = WORLD_INFO[nearDoor.target].title;
+    showHint(nearDoor.target === 'wioska'
+      ? 'Naciśnij T, żeby wrócić do świata: ' + title
+      : 'Naciśnij T, żeby wejść do świata: ' + title);
+  } else {
+    showHint('');
+  }
+
   // Slonce idzie za bohaterem, zeby cien byl wszedzie
   sun.position.set(player.position.x + 10, 20, player.position.z + 8);
   sun.target.position.set(player.position.x, 0, player.position.z);
@@ -371,6 +627,9 @@ function update(dt) {
   camera.position.set(player.position.x, player.position.y + 8, player.position.z + 12);
   camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
 }
+
+goToWorld('wioska');
+safeTimer = 0;
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
