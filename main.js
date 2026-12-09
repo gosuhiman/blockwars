@@ -809,7 +809,6 @@ function hitPlayer(damage = HIT_DAMAGE) {
   }
 }
 
-// ---------- Potwory ----------
 // ---------- Kaktusy ----------
 const CACTUS_DAMAGE = 5; // ile serc zabiera kaktus
 
@@ -830,7 +829,6 @@ function checkCacti() {
   }
 }
 
-// ---------- Respawny, skrzynie i miecz ----------
 // ---------- Zadanie: pokonaj potwory, zeby dostac wielka tarcze ----------
 const QUEST_BIG = 5;        // ile duzych potworow trzeba pokonac
 const QUEST_SMALL = 20;     // ile malych potworow trzeba pokonac
@@ -861,6 +859,7 @@ function countKill(big) {
   return done;
 }
 
+// ---------- Respawny, skrzynie, miecze i mikstura ----------
 let hasSword = false;
 let swordLevel = 0;   // 0 = brak, 1 = zloty, 2 = diamentowy
 let swordDamage = 0;  // ile serc zabiera Twoj miecz
@@ -1074,6 +1073,7 @@ function playGroan(big) {
   wobble.stop(now + length + 0.05);
 }
 
+// ---------- Cios ----------
 let punchTimer = 0; // ile jeszcze trwa machniecie reka
 let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
 
@@ -1261,6 +1261,7 @@ function updateTurrets(dt) {
 }
 
 
+// ---------- Potwory: ruch i atak ----------
 function updateMonsters(dt) {
   // Pokonane potwory kurcza sie i znikaja
   for (const monster of current.monsters) {

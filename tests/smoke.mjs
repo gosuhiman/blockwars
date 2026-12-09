@@ -1,0 +1,269 @@
+// Smoke test for the game rules. Runs main.js in Node without a browser:
+//   node tests/smoke.mjs
+//
+// How it works: the browser pieces (window, document, WebGL renderer) are replaced
+// with small stubs, main.js is copied to a temp folder with its 'three' import
+// pointed at vendor/three.module.js, and a hook appended to the copy exposes the
+// game's internals. Time is simulated by calling update(dt) directly, so the
+// test is fast and deterministic. It checks rules and numbers, NOT how the game looks.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blockwars-test-'));
+
+// ---------- Browser stubs ----------
+const handlers = {};
+const elements = {};
+globalThis.window = {
+  innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+  addEventListener: (name, fn) => (handlers[name] ??= []).push(fn),
+};
+globalThis.document = {
+  body: { appendChild() {} },
+  getElementById: id => (elements[id] ??= { style: {}, textContent: '' }),
+};
+globalThis.location = { reload() {} };
+
+// ---------- Load the game ----------
+const threeUrl = pathToFileURL(path.join(root, 'vendor', 'three.module.js')).href;
+fs.writeFileSync(path.join(tmp, 'three-stub.mjs'), `
+export * from '${threeUrl}';
+export class WebGLRenderer {
+  constructor() { this.domElement = {}; this.shadowMap = {}; }
+  setPixelRatio() {} setSize() {} render() {} setAnimationLoop() {}
+}`);
+const hook = `
+globalThis.__game = {
+  goToWorld, update, updateMonsters, updateSpawners, makeMonster, damageMonster, hitPlayer, player, keys,
+  get current() { return current; }, get hearts() { return hearts; }, get menuOpen() { return menuOpen; },
+  get shieldTimer() { return shieldTimer; }, get flyTimer() { return flyTimer; }, get potions() { return potions; },
+  get swordDamage() { return swordDamage; }, get jumpDamage() { return jumpDamage; },
+};`;
+const source = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+if (!source.includes("from 'three'")) throw new Error("main.js no longer imports from 'three'");
+fs.writeFileSync(path.join(tmp, 'game.mjs'), source.replace("from 'three'", "from './three-stub.mjs'") + hook);
+await import(pathToFileURL(path.join(tmp, 'game.mjs')).href);
+const g = globalThis.__game;
+
+// ---------- Helpers ----------
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failed += 1;
+  console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || detail === '' ? '' : '  -> ' + detail));
+}
+const step = seconds => { for (let i = 0; i < Math.round(seconds / 0.05); i++) g.update(0.05); };
+const press = code => {
+  handlers.keydown.forEach(fn => fn({ code, repeat: false, preventDefault() {} }));
+  handlers.keyup.forEach(fn => fn({ code }));
+};
+const click = button => handlers.mousedown.forEach(fn => fn({ button }));
+const turretsReady = () => Number((elements.power.textContent.match(/Wieżyczki: (\d+)/) || [0, 0])[1]);
+// Empties the current world of everything that could disturb a measurement.
+const quiet = () => { g.current.monsters.length = 0; g.current.pickups.length = 0; };
+const add = (monster, x, z) => {
+  g.current.group.add(monster);
+  g.current.monsters.push(monster);
+  monster.position.set(x, 0, z);
+  return monster;
+};
+const beside = (monster, distance) => monster.position.set(g.player.position.x + distance, 0, g.player.position.z);
+const kill = (big, potion, ragged) => g.damageMonster(g.makeMonster(big, potion, ragged), 99, 0, 0, 0);
+
+// ---------- Worlds and monster limits ----------
+for (const [name, total] of [['wioska', 10], ['pustynia', 10], ['morze', 10], ['dzungla', 10], ['swiatynia', 8]]) {
+  g.goToWorld(name);
+  const monsters = g.current.monsters;
+  const big = monsters.filter(m => m.userData.baseScale > 1).length;
+  const flying = monsters.filter(m => m.userData.potion).length;
+  const ragged = monsters.filter(m => m.userData.ragged).length;
+  check(`${name}: ${total} monsters, 3 big, 2 with potion`, monsters.length === total && big === 3 && flying === 2,
+    `total ${monsters.length}, big ${big}, potion ${flying}`);
+  check(`${name}: sea monsters only in the sea`, ragged === (name === 'morze' ? 3 : 0), `ragged ${ragged}`);
+  check(`${name}: 15 heart pickups`, g.current.pickups.length === 15);
+}
+
+// ---------- House menu and teleports ----------
+for (const [code, world] of [['KeyA', 'pustynia'], ['KeyD', 'morze'], ['KeyF', 'dzungla'], ['KeyG', 'swiatynia']]) {
+  g.goToWorld('wioska');
+  quiet();
+  const door = g.current.doors[0];
+  g.player.position.set(door.x, 0, door.z + 3);
+  step(0.1);
+  press('KeyT');
+  const opened = g.menuOpen;
+  press(code);
+  check(`house menu: ${code} teleports to ${world}`, opened && !g.menuOpen && g.current.name === world, g.current.name);
+}
+quiet();
+g.player.position.set(0, 0, -5); // next to the return house
+step(0.1);
+press('KeyT');
+check('return house: T goes back to the village', g.current.name === 'wioska', g.current.name);
+
+// ---------- Hearts ----------
+quiet();
+g.player.position.set(40, 0, 40);
+step(2.1); // arrival protection ends
+let before = g.hearts;
+let monster = add(g.makeMonster(), 41, 40);
+step(0.05);
+check('normal monster takes 2 hearts', g.hearts === before - 2, `${before} -> ${g.hearts}`);
+quiet();
+before = g.hearts;
+step(5.1);
+check('5 calm seconds give 2 hearts back', g.hearts === before + 2, `${before} -> ${g.hearts}`);
+before = g.hearts;
+monster = add(g.makeMonster(true), 41.5, 40);
+step(0.05);
+check('big monster takes 8 hearts', g.hearts === before - 8, `${before} -> ${g.hearts}`);
+quiet();
+
+// ---------- Punching ----------
+step(2); // hit protection ends
+g.hitPlayer(5); // also gives 1.5 s of protection for the fight below
+before = g.hearts;
+monster = add(g.makeMonster(), 0, 0);
+const hpSeen = [];
+for (let i = 0; i < 3; i++) {
+  beside(monster, 2);
+  click(2);
+  hpSeen.push(monster.userData.hp);
+  step(0.4);
+}
+check('fist takes 2 hearts per punch', hpSeen.join(',') === '3,1,0', hpSeen.join(','));
+check('defeating a monster gives 3 hearts', g.hearts === before + 3, `${before} -> ${g.hearts}`);
+quiet();
+
+// ---------- Desert: cactus and pyramid chest ----------
+g.goToWorld('pustynia');
+quiet();
+step(2.1);
+const cactus = g.current.cacti[0];
+g.player.position.set(cactus.x - 0.85, 0, cactus.z);
+before = g.hearts;
+step(0.05);
+check('cactus takes 5 hearts', g.hearts === before - 5, `${before} -> ${g.hearts}`);
+
+const openChest = (chest, dx, dz) => {
+  g.player.position.set(chest.x + dx, 0, chest.z + dz);
+  step(0.05);
+  click(0);
+};
+check('every pyramid has a chest', g.current.chests.length === g.current.pyramids.length && g.current.chests.length > 0);
+openChest(g.current.chests[0], 0, 1.6);
+check('pyramid chest: gold sword, 4 hearts', g.swordDamage === 4, String(g.swordDamage));
+check('a chest gives a 10 s shield', g.shieldTimer > 9.5, String(g.shieldTimer));
+
+// ---------- Better swords, no downgrade ----------
+g.goToWorld('swiatynia');
+quiet();
+openChest(g.current.chests[0], 1.5, 0);
+check('temple chest: diamond sword, 5 hearts', g.swordDamage === 5, String(g.swordDamage));
+g.goToWorld('morze');
+quiet();
+check('the sea has exactly one chest', g.current.chests.length === 1);
+openChest(g.current.chests[0], 0, 1.5);
+check('island chest: gem sword, 6 hearts', g.swordDamage === 6, String(g.swordDamage));
+g.goToWorld('pustynia');
+quiet();
+openChest(g.current.chests[1], 0, 1.6);
+check('a worse sword never replaces a better one', g.swordDamage === 6, String(g.swordDamage));
+g.goToWorld('dzungla');
+quiet();
+openChest(g.current.chests[0], 0, 1.6);
+check('jungle chest: jump power 10, ground damage kept', g.jumpDamage === 10 && g.swordDamage === 6,
+  `jump ${g.jumpDamage}, ground ${g.swordDamage}`);
+// The chest also gave super jumps: a super jump doubles the next hit, and a hit in the air uses the jump power.
+monster = add(g.makeMonster(true), 0, 0);
+g.keys.add('Space');
+step(0.1);
+g.keys.delete('Space');
+beside(monster, 2.2);
+click(2);
+check('hit in the air after a super jump defeats a big monster (10 x 2)', monster.userData.dying === true,
+  `hp ${monster.userData.hp}`);
+quiet();
+
+// ---------- Swimming and sea monsters ----------
+g.goToWorld('morze');
+quiet();
+const islands = g.current.islands;
+const isWater = (x, z) => islands.every(i => Math.hypot(x - i.x, z - i.z) > i.radius + 1);
+let water = null;
+for (let x = -55; x <= 55 && !water; x += 3) for (let z = -55; z <= 55 && !water; z += 3) if (isWater(x, z)) water = { x, z };
+g.player.position.set(water.x, 0, water.z);
+step(1);
+check('in water the hero sinks to swimming depth', Math.abs(g.player.position.y + 0.9) < 0.01, String(g.player.position.y));
+const island = islands[0];
+g.player.position.set(island.x - 3, 0, island.z);
+monster = add(g.makeMonster(false, false, true), island.x + 3, island.z);
+step(2.2);
+check('sea monster on land loses 1 heart per 2 s', monster.userData.hp === 4, String(monster.userData.hp));
+quiet();
+
+// ---------- Quest shield, turrets ----------
+g.goToWorld('wioska');
+quiet();
+g.player.position.set(40, 0, 40);
+const turretsBefore = turretsReady();
+kill(true);
+check('1 big monster gives 2 turrets', turretsReady() === turretsBefore + 2, `${turretsBefore} -> ${turretsReady()}`);
+for (let i = 0; i < 5; i++) kill(true);
+for (let i = 0; i < 20; i++) kill(false);
+check('5 big + 20 small monsters give a 60 s shield', g.shieldTimer > 59, String(g.shieldTimer));
+
+press('KeyP');
+check('P places a turret', g.current.turrets.length === 1);
+const turret = g.current.turrets[0];
+monster = add(g.makeMonster(), turret.x + 8, turret.z);
+g.player.position.set(-40, 0, -40);
+step(0.6);
+check('turret shot takes 2 hearts', monster.userData.hp === 3, String(monster.userData.hp));
+quiet();
+add(g.makeMonster(true), turret.x + 1.5, turret.z);
+turret.hp = 1;
+let seconds = 0;
+while (turret.hp > 0 && seconds < 60) { g.updateMonsters(0.05); seconds += 0.05; }
+check('1 big monster destroys a turret in 20 s', Math.abs(seconds - 20) < 0.5, seconds.toFixed(1));
+quiet();
+turret.hp = 1;
+for (let i = 0; i < 10; i++) add(g.makeMonster(), turret.x + Math.cos(i) * 1.6, turret.z + Math.sin(i) * 1.6);
+seconds = 0;
+while (turret.hp > 0 && seconds < 60) { g.updateMonsters(0.05); seconds += 0.05; }
+check('10 small monsters destroy a turret in 30 s', Math.abs(seconds - 30) < 0.5, seconds.toFixed(1));
+quiet();
+step(0.1);
+check('a destroyed turret is removed', g.current.turrets.length === 0);
+
+// ---------- Potion and flying ----------
+const potionsBefore = g.potions;
+kill(false, true);
+check('potion monster drops a potion', g.potions === potionsBefore + 1);
+g.player.position.set(40, 0, 40);
+press('KeyY');
+check('Y drinks the potion: 10 s of flight', g.potions === potionsBefore && g.flyTimer === 10, String(g.flyTimer));
+g.keys.add('Space');
+step(1);
+g.keys.delete('Space');
+check('holding Space while flying goes up', g.player.position.y > 5, String(g.player.position.y));
+step(10);
+check('after the potion ends the hero is back on the ground', g.flyTimer <= 0 && g.player.position.y === 0,
+  `fly ${g.flyTimer}, y ${g.player.position.y}`);
+
+// ---------- Temple portals ----------
+g.goToWorld('swiatynia');
+g.current.monsters.length = 0;
+g.current.spawners.length = 1; // watch one portal
+for (let i = 0; i < 60 / 0.05; i++) g.updateSpawners(0.05);
+let small = g.current.monsters.filter(m => m.userData.baseScale === 1).length;
+let big = g.current.monsters.filter(m => m.userData.baseScale > 1).length;
+check('portal: a monster every 20 s and a big one every minute', small === 3 && big === 1, `small ${small}, big ${big}`);
+for (let i = 0; i < 600 / 0.05; i++) g.updateSpawners(0.05);
+check('portals stop at the limit of 10 monsters', g.current.monsters.length === 10, String(g.current.monsters.length));
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);
+process.exit(failed === 0 ? 0 : 1);

@@ -77,7 +77,9 @@ Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżung
 - `index.html`: strona i napisy na ekranie.
 - `main.js`: cała gra.
 - `server.js`: mały serwer do podglądu, bez zależności.
-- `.github/workflows/pages.yml`: publikacja na GitHub Pages po każdym wypchnięciu na `main`.
+- `tests/smoke.mjs`: test zasad gry bez przeglądarki, uruchamiany przez `node tests/smoke.mjs`.
+- `.github/workflows/pages.yml`: publikacja na GitHub Pages po każdym wypchnięciu na `main`. Szczegóły są w [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- `CLAUDE.md`: zasady pracy nad grą z Claude Code.
 - `vendor/three.module.js`: [three.js](https://threejs.org/) w wersji 0.170.0 (licencja MIT).
 
 Gra działa tylko w przeglądarce. Nie ma kont, zapisów ani połączeń z siecią. Wszystkie modele są zbudowane z klocków w kodzie, a dźwięki powstają w Web Audio.
