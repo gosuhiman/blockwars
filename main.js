@@ -151,7 +151,8 @@ const SWORDS = {
   diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
   gem:     { level: 3, damage: 6, blade: 0x9e9e9e, glow: 0x222222, guard: 0x616161, name: 'szary miecz z klejnotami' },
 };
-const RAGGED_MONSTER_COUNT = 5;        // ile niebieskich potworow w podartym ubraniu jest w kazdym swiecie
+const RAGGED_MONSTER_COUNT = 8;        // ile niebieskich potworow w podartym ubraniu zyje w morzu
+const DRY_TIME = 2;                    // na ladzie taki potwor traci 1 serce co tyle sekund
 const RAGGED_MONSTER_COLOR = 0x1e88e5; // niebieski
 const RAGGED_CLOTHES_COLOR = 0x2e9d32; // zielone ubranie
 const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
@@ -503,6 +504,8 @@ function makeMonster(big = false, potion = false, ragged = false) {
     parts.legR.add(pantsR);
   }
 
+  m.userData.ragged = ragged;
+  m.userData.dryTimer = 0;
   m.userData.potion = potion;
   m.userData.flying = false;
   if (potion) {
@@ -661,11 +664,12 @@ function buildWorld(name) {
   const firstBig = info.monsters;
   const firstPotion = firstBig + BIG_MONSTER_COUNT;
   const firstRagged = firstPotion + POTION_MONSTER_COUNT;
-  const monsterCount = firstRagged + RAGGED_MONSTER_COUNT;
+  // Potwory w podartym ubraniu zyja tylko w morzu
+  const monsterCount = firstRagged + (name === 'morze' ? RAGGED_MONSTER_COUNT : 0);
   for (let i = 0; i < monsterCount; i++) {
     const big = i >= firstBig && i < firstPotion;       // 3 wielkie
     const potion = i >= firstPotion && i < firstRagged; // 4 z mikstura
-    const ragged = i >= firstRagged;                    // 5 w podartym ubraniu
+    const ragged = i >= firstRagged;                    // w podartym ubraniu
     const monster = makeMonster(big, potion, ragged);
     placeMonsterFarFrom(monster, 0, 0);
     world.group.add(monster);
@@ -1015,6 +1019,51 @@ function openChest() {
   }
 }
 
+// ---------- Dzwieki ----------
+let audio = null; // wlacza sie przy pierwszym kliknieciu
+
+// Jek potwora: niski, opadajacy dzwiek. Wielki potwor jeczy nizej.
+function playGroan(big) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  if (!audio) audio = new AudioContextClass();
+  if (audio.state === 'suspended') audio.resume();
+
+  const now = audio.currentTime;
+  const start = (big ? 95 : 150) * (0.9 + Math.random() * 0.25);
+  const length = big ? 0.7 : 0.45;
+
+  const voice = audio.createOscillator();
+  voice.type = 'sawtooth';
+  voice.frequency.setValueAtTime(start, now);
+  voice.frequency.exponentialRampToValueAtTime(start * 0.5, now + length);
+
+  // Drzenie glosu, zeby brzmialo jak jek
+  const wobble = audio.createOscillator();
+  wobble.frequency.value = 9;
+  const wobbleSize = audio.createGain();
+  wobbleSize.gain.value = start * 0.06;
+  wobble.connect(wobbleSize);
+  wobbleSize.connect(voice.frequency);
+
+  const filter = audio.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 700;
+
+  const volume = audio.createGain();
+  volume.gain.setValueAtTime(0.0001, now);
+  volume.gain.exponentialRampToValueAtTime(0.25, now + 0.04);
+  volume.gain.exponentialRampToValueAtTime(0.0001, now + length);
+
+  voice.connect(filter);
+  filter.connect(volume);
+  volume.connect(audio.destination);
+  voice.start(now);
+  wobble.start(now);
+  voice.stop(now + length + 0.05);
+  wobble.stop(now + length + 0.05);
+}
+
 let punchTimer = 0; // ile jeszcze trwa machniecie reka
 let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
 
@@ -1052,6 +1101,7 @@ function punch() {
     showPower();
   }
   data.hp = Math.max(0, data.hp - damage);
+  playGroan(data.baseScale > 1); // uderzony potwor jeczy
   data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
   data.hitTimer = 0.15;
   if (data.hp === 0) {
@@ -1124,6 +1174,25 @@ function updateMonsters(dt) {
     let mSwing = 0;
     // W wodzie potwor sie zanurza i jest wolniejszy
     const monsterInWater = isInWater(monster.position);
+    // Potwor w podartym ubraniu jest z morza: na ladzie traci 1 serce co 2 sekundy
+    if (monster.userData.ragged) {
+      if (monsterInWater) {
+        monster.userData.dryTimer = 0;
+      } else {
+        monster.userData.dryTimer += dt;
+        if (monster.userData.dryTimer >= DRY_TIME) {
+          monster.userData.dryTimer = 0;
+          monster.userData.hp -= 1;
+          monster.userData.hpBlocks.forEach((block, i) => { block.visible = i < monster.userData.hp; });
+          monster.userData.hitTimer = 0.15;
+          if (monster.userData.hp <= 0) {
+            monster.userData.dying = true; // wyschnal i znika
+            continue;
+          }
+        }
+      }
+    }
+
     // Potwor z mikstura wypija ja, kiedy Cie zobaczy, i zaczyna latac
     if (monster.userData.potion && !monster.userData.flying && dist < 22) monster.userData.flying = true;
     const flying = monster.userData.flying;
