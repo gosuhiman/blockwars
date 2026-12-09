@@ -2,7 +2,7 @@
 
 Gra 3D w przeglądarce o ludziku z klocków, który walczy z potworami w pięciu światach. Wszystkie pomysły na grę pochodzą od młodego projektanta, a kod powstał w rozmowie z Claude Code.
 
-**Zagraj w przeglądarce: https://gosuhiman.github.io/blockwars/**
+**Zagraj w przeglądarce: https://jurek.win/**
 
 *A small browser 3D game (three.js, no build step) about a blocky hero fighting monsters across five worlds. The in-game text is in Polish.*
 
