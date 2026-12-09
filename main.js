@@ -122,6 +122,12 @@ const HOUSE_SIZE = 4;    // szerokosc domku
 const MONSTER_SPEED = 2.5; // jak szybko chodza potwory
 const MONSTER_BLACK = 0x111111;
 const MONSTER_HEARTS = 5;  // ile serc ma potwor
+const BIG_MONSTER_COUNT = 3;    // ile wielkich potworow jest w kazdym swiecie
+const BIG_MONSTER_HEARTS = 10;  // ile serc ma wielki potwor
+const BIG_MONSTER_DAMAGE = 8;   // ile serc zabiera wielki potwor
+const BIG_MONSTER_SPEED = 2;    // wielki potwor chodzi troche wolniej
+const BIG_MONSTER_SIZE = 1.7;   // ile razy jest wiekszy
+const BIG_MONSTER_COLOR = 0x5a0000; // ciemnoczerwony
 const PUNCH_DAMAGE = 2;    // ile serc zabiera Twoj cios
 const PUNCH_RANGE = 3;     // jak daleko siega cios
 const PUNCH_WAIT = 0.35;   // ile sekund miedzy ciosami
@@ -357,14 +363,17 @@ function addChest(world, x, z) {
   world.chests.push({ x, z, lid, opened: false });
 }
 
-function makeMonster() {
+// Robi potwora. big = true robi wielkiego, groznego potwora.
+function makeMonster(big = false) {
   const m = new THREE.Group();
+  const color = big ? BIG_MONSTER_COLOR : MONSTER_BLACK;
+  const maxHp = big ? BIG_MONSTER_HEARTS : MONSTER_HEARTS;
 
-  const body = makeBox(0.8, 0.9, 0.45, MONSTER_BLACK);
+  const body = makeBox(0.8, 0.9, 0.45, color);
   body.position.y = 1.25;
   m.add(body);
 
-  const mHead = makeBox(0.6, 0.55, 0.55, MONSTER_BLACK);
+  const mHead = makeBox(0.6, 0.55, 0.55, color);
   mHead.position.y = 2.0;
   m.add(mHead);
 
@@ -374,6 +383,15 @@ function makeMonster() {
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.04), eyeMaterial);
     eye.position.set(x, 2.05, 0.29);
     m.add(eye);
+  }
+
+  if (big) {
+    // Wielki potwor ma rogi
+    for (const x of [-0.25, 0.25]) {
+      const horn = makeBox(0.12, 0.45, 0.12, 0xdddddd);
+      horn.position.set(x, 2.45, 0);
+      m.add(horn);
+    }
   }
 
   const parts = {
@@ -387,14 +405,18 @@ function makeMonster() {
   m.userData.walkTime = Math.random() * 10;
 
   // Serca potwora: czerwone klocki nad glowa
-  m.userData.hp = MONSTER_HEARTS;
+  m.userData.hp = maxHp;
+  m.userData.damage = big ? BIG_MONSTER_DAMAGE : HIT_DAMAGE;
+  m.userData.speed = big ? BIG_MONSTER_SPEED : MONSTER_SPEED;
+  m.userData.baseScale = big ? BIG_MONSTER_SIZE : 1;
+  m.scale.setScalar(m.userData.baseScale);
   m.userData.hpBlocks = [];
   m.userData.hitTimer = 0;
   m.userData.dying = false;
   const hpMaterial = new THREE.MeshBasicMaterial({ color: 0xff2d55 });
-  for (let i = 0; i < MONSTER_HEARTS; i++) {
+  for (let i = 0; i < maxHp; i++) {
     const block = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), hpMaterial);
-    block.position.set((i - (MONSTER_HEARTS - 1) / 2) * 0.28, 2.75, 0);
+    block.position.set((i - (maxHp - 1) / 2) * 0.28, big ? 3.1 : 2.75, 0);
     m.add(block);
     m.userData.hpBlocks.push(block);
   }
@@ -490,8 +512,8 @@ function buildWorld(name) {
     }
   }
 
-  for (let i = 0; i < info.monsters; i++) {
-    const monster = makeMonster();
+  for (let i = 0; i < info.monsters + BIG_MONSTER_COUNT; i++) {
+    const monster = makeMonster(i >= info.monsters); // ostatnie 3 sa wielkie
     placeMonsterFarFrom(monster, 0, 0);
     world.group.add(monster);
     world.monsters.push(monster);
@@ -744,7 +766,7 @@ function updateMonsters(dt) {
   // Pokonane potwory kurcza sie i znikaja
   for (const monster of current.monsters) {
     if (!monster.userData.dying) continue;
-    const size = monster.scale.x - dt * 4;
+    const size = monster.scale.x - dt * 4 * monster.userData.baseScale;
     if (size <= 0.05) {
       current.group.remove(monster);
       monster.userData.gone = true;
@@ -761,10 +783,10 @@ function updateMonsters(dt) {
     // Po ciosie potwor na chwile robi sie wiekszy
     if (monster.userData.hitTimer > 0) {
       monster.userData.hitTimer -= dt;
-      monster.scale.setScalar(monster.userData.hitTimer > 0 ? 1.2 : 1);
-    } else if (monster.scale.x < 1) {
+      monster.scale.setScalar(monster.userData.baseScale * (monster.userData.hitTimer > 0 ? 1.2 : 1));
+    } else if (monster.scale.x < monster.userData.baseScale) {
       // Nowy potwor wyrasta z respawnu
-      monster.scale.setScalar(Math.min(1, monster.scale.x + dt * 2));
+      monster.scale.setScalar(Math.min(monster.userData.baseScale, monster.scale.x + dt * 2));
     }
 
     const toX = player.position.x - monster.position.x;
@@ -772,8 +794,9 @@ function updateMonsters(dt) {
     const dist = Math.hypot(toX, toZ);
 
     // Potwor zlapal bohatera (mozna go przeskoczyc!)
-    if (dist < 1.4 && player.position.y < 2.2 && safeTimer <= 0 && !gameOver) {
-      hitPlayer();
+    const reach = 0.9 + 0.5 * monster.userData.baseScale; // wielki potwor siega dalej
+    if (dist < reach && player.position.y < 2.2 * monster.userData.baseScale && safeTimer <= 0 && !gameOver) {
+      hitPlayer(monster.userData.damage);
       // Potwor odskakuje do tylu
       const away = dist > 0.001 ? 4 / dist : 0;
       monster.position.x -= toX * away;
@@ -786,9 +809,9 @@ function updateMonsters(dt) {
     let mSwing = 0;
     // W wodzie potwor sie zanurza i jest wolniejszy
     const monsterInWater = isInWater(monster.position);
-    monster.position.y = monsterInWater ? WATER_DEPTH : 0;
-    const monsterSpeed = monsterInWater ? MONSTER_SPEED * 0.6 : MONSTER_SPEED;
-    if (dist > 1.2) {
+    monster.position.y = monsterInWater ? WATER_DEPTH * monster.userData.baseScale : 0;
+    const monsterSpeed = monsterInWater ? monster.userData.speed * 0.6 : monster.userData.speed;
+    if (dist > reach - 0.2) {
       // Idzie w strone bohatera
       monster.position.x += (toX / dist) * monsterSpeed * dt;
       monster.position.z += (toZ / dist) * monsterSpeed * dt;
