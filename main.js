@@ -121,6 +121,10 @@ const GROUND_SIZE = 120; // wielkosc mapy
 const HOUSE_SIZE = 4;    // szerokosc domku
 const MONSTER_SPEED = 2.5; // jak szybko chodza potwory
 const MONSTER_BLACK = 0x111111;
+const MONSTER_HEARTS = 5;  // ile serc ma potwor
+const PUNCH_DAMAGE = 2;    // ile serc zabiera Twoj cios
+const PUNCH_RANGE = 3;     // jak daleko siega cios
+const PUNCH_WAIT = 0.35;   // ile sekund miedzy ciosami
 
 const WORLD_INFO = {
   wioska:   { title: 'Wioska',   sky: 0x87ceeb, ground: 0x4caf50, sign: 0xffffff, monsters: 18 },
@@ -316,6 +320,19 @@ function makeMonster() {
   m.add(parts.armL, parts.armR, parts.legL, parts.legR);
   m.userData.parts = parts;
   m.userData.walkTime = Math.random() * 10;
+
+  // Serca potwora: czerwone klocki nad glowa
+  m.userData.hp = MONSTER_HEARTS;
+  m.userData.hpBlocks = [];
+  m.userData.hitTimer = 0;
+  m.userData.dying = false;
+  const hpMaterial = new THREE.MeshBasicMaterial({ color: 0xff2d55 });
+  for (let i = 0; i < MONSTER_HEARTS; i++) {
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), hpMaterial);
+    block.position.set((i - (MONSTER_HEARTS - 1) / 2) * 0.28, 2.75, 0);
+    m.add(block);
+    m.userData.hpBlocks.push(block);
+  }
   return m;
 }
 
@@ -519,8 +536,69 @@ function hitPlayer() {
 }
 
 // ---------- Potwory ----------
-function updateMonsters(dt) {
+let punchTimer = 0; // ile jeszcze trwa machniecie reka
+let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
+
+// Cios: bije najblizszego potwora, jesli jest blisko
+function punch() {
+  if (punchWait > 0) return;
+  punchWait = PUNCH_WAIT;
+  punchTimer = 0.2;
+
+  let target = null;
+  let targetDist = PUNCH_RANGE;
   for (const monster of current.monsters) {
+    if (monster.userData.dying) continue;
+    const dist = Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z);
+    if (dist < targetDist) {
+      target = monster;
+      targetDist = dist;
+    }
+  }
+  if (!target) return;
+
+  const toX = target.position.x - player.position.x;
+  const toZ = target.position.z - player.position.z;
+  player.rotation.y = Math.atan2(toX, toZ); // odwraca sie do potwora
+
+  const data = target.userData;
+  data.hp = Math.max(0, data.hp - PUNCH_DAMAGE);
+  data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
+  data.hitTimer = 0.15;
+  if (data.hp === 0) {
+    data.dying = true; // potwor znika
+  } else if (targetDist > 0.001) {
+    // Potwor odlatuje do tylu
+    target.position.x += (toX / targetDist) * 2.5;
+    target.position.z += (toZ / targetDist) * 2.5;
+    pushOutOfObstacles(target.position, 0.5);
+  }
+}
+
+function updateMonsters(dt) {
+  // Pokonane potwory kurcza sie i znikaja
+  for (const monster of current.monsters) {
+    if (!monster.userData.dying) continue;
+    const size = monster.scale.x - dt * 4;
+    if (size <= 0.05) {
+      current.group.remove(monster);
+      monster.userData.gone = true;
+    } else {
+      monster.scale.setScalar(size);
+      monster.rotation.y += dt * 15;
+    }
+  }
+  current.monsters = current.monsters.filter(m => !m.userData.gone);
+
+  for (const monster of current.monsters) {
+    if (monster.userData.dying) continue;
+
+    // Po ciosie potwor na chwile robi sie wiekszy
+    if (monster.userData.hitTimer > 0) {
+      monster.userData.hitTimer -= dt;
+      monster.scale.setScalar(monster.userData.hitTimer > 0 ? 1.2 : 1);
+    }
+
     const toX = player.position.x - monster.position.x;
     const toZ = player.position.z - monster.position.z;
     const dist = Math.hypot(toX, toZ);
@@ -609,6 +687,12 @@ window.addEventListener('keydown', (e) => {
     else openMenu();
   }
 });
+// Prawy klawisz myszki = cios
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('mousedown', (e) => {
+  if (e.button === 2 && !gameOver && !menuOpen) punch();
+});
+
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (e.code === fastKey) fastKey = null;
@@ -668,6 +752,13 @@ function update(dt) {
     legR.rotation.x = -swing;
     armL.rotation.x = -swing;
     armR.rotation.x = swing;
+  }
+
+  // Cios: prawa reka leci do przodu
+  punchWait -= dt;
+  if (punchTimer > 0) {
+    punchTimer -= dt;
+    armR.rotation.x = -1.7;
   }
 
   // Nie spadamy z mapy
