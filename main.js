@@ -144,6 +144,8 @@ const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
 const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
+const SUPER_JUMPS = 2;     // ile super skokow daje skrzynia
+const SUPER_JUMP = 17;     // jak mocny jest super skok (zwykly to 8)
 const SHIELD_TIME = 10;    // ile sekund po otwarciu skrzyni potwory nie moga atakowac
 const PICKUP_COUNT = 15;   // ile serduszek lezy w kazdym swiecie
 const PICKUP_BACK_TIME = 30; // po ilu sekundach zebrane serduszko pojawia sie w nowym miejscu
@@ -715,6 +717,17 @@ function checkCacti() {
 
 // ---------- Respawny, skrzynie i miecz ----------
 let hasSword = false;
+let superJumps = 0;     // ile super skokow zostalo
+let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
+let spaceHeld = false;
+const powerElement = document.getElementById('power');
+
+function showPower() {
+  const parts = [];
+  if (superJumps > 0) parts.push('🚀 Super skok: ' + superJumps);
+  if (doubleHit) parts.push('💥 Cios x2');
+  powerElement.textContent = parts.join('   ');
+}
 let shieldTimer = 0; // ile sekund jeszcze dziala tarcza
 const shieldElement = document.getElementById('shield');
 
@@ -813,6 +826,8 @@ function openChest() {
   chest.opened = true;
   chest.lid.rotation.x = -1.9; // wieko sie otwiera
   shieldTimer = SHIELD_TIME;   // tarcza: potwory nie moga atakowac
+  superJumps = SUPER_JUMPS;    // i dwa super skoki
+  showPower();
   if (hasSword) {
     showMessage('Tarcza! Przez 10 sekund potwory nie mogą Cię atakować.');
   } else {
@@ -848,7 +863,13 @@ function punch() {
   player.rotation.y = Math.atan2(toX, toZ); // odwraca sie do potwora
 
   const data = target.userData;
-  data.hp = Math.max(0, data.hp - (hasSword ? SWORD_DAMAGE : PUNCH_DAMAGE));
+  // Po super skoku cios zabiera 2 razy wiecej (jeden raz)
+  const damage = (hasSword ? SWORD_DAMAGE : PUNCH_DAMAGE) * (doubleHit ? 2 : 1);
+  if (doubleHit) {
+    doubleHit = false;
+    showPower();
+  }
+  data.hp = Math.max(0, data.hp - damage);
   data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
   data.hitTimer = 0.15;
   if (data.hp === 0) {
@@ -1066,10 +1087,20 @@ function update(dt) {
 
   // Skok
   const floorY = swimming ? WATER_DEPTH : 0; // w wodzie postac sie zanurza
-  if (keys.has('Space') && onGround) {
-    velocityY = swimming ? JUMP * 0.6 : JUMP; // z wody skacze sie nizej
+  const spaceDown = keys.has('Space');
+  if (spaceDown && onGround) {
+    if (superJumps > 0 && !spaceHeld) {
+      // Super skok az do sufitu! Po nim nastepny cios jest podwojny.
+      velocityY = SUPER_JUMP;
+      superJumps -= 1;
+      doubleHit = true;
+      showPower();
+    } else {
+      velocityY = swimming ? JUMP * 0.6 : JUMP; // z wody skacze sie nizej
+    }
     onGround = false;
   }
+  spaceHeld = spaceDown;
   velocityY -= GRAVITY * dt;
   player.position.y += velocityY * dt;
   if (player.position.y <= floorY) {
