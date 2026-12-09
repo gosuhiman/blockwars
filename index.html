@@ -13,13 +13,30 @@
       text-shadow: 0 2px 4px rgba(0, 0, 0, .6);
       user-select: none;
     }
+    #hearts { margin-top: 8px; font-size: 22px; max-width: 340px; line-height: 1.3; }
+    #gameover {
+      position: fixed; inset: 0; display: none;
+      align-items: center; justify-content: center; text-align: center;
+      background: rgba(0, 0, 0, .7); color: #fff; font: 22px sans-serif;
+    }
+    #gameover h1 { font-size: 64px; margin: 0 0 16px; color: #ff3b30; }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
   </script>
 </head>
 <body>
-  <div id="info">Strzałki lub WASD = ruch &nbsp;|&nbsp; Spacja = skok</div>
+  <div id="info">
+    Strzałki lub WASD = ruch &nbsp;|&nbsp; Spacja = skok
+    <div id="hearts"></div>
+  </div>
+  <div id="gameover">
+    <div>
+      <h1>Koniec gry!</h1>
+      <p>Potwory Cię złapały.</p>
+      <p>Naciśnij <b>Enter</b>, żeby zagrać jeszcze raz.</p>
+    </div>
+  </div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

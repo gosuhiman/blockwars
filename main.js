@@ -229,11 +229,51 @@ for (let i = 0; i < MONSTER_COUNT; i++) {
   monsters.push(monster);
 }
 
+// ---------- Serca ----------
+const MAX_HEARTS = 20;   // ile serc na poczatku
+const HIT_DAMAGE = 2;    // ile serc zabiera potwor
+const SAFE_TIME = 1.5;   // ile sekund po zlapaniu nic Ci nie grozi
+let hearts = MAX_HEARTS;
+let safeTimer = 0;
+let gameOver = false;
+const heartsElement = document.getElementById('hearts');
+const gameOverElement = document.getElementById('gameover');
+
+function showHearts() {
+  heartsElement.textContent = '❤️'.repeat(hearts) + '🖤'.repeat(MAX_HEARTS - hearts);
+}
+showHearts();
+
+function hitPlayer() {
+  hearts = Math.max(0, hearts - HIT_DAMAGE);
+  safeTimer = SAFE_TIME;
+  showHearts();
+  if (hearts === 0) {
+    gameOver = true;
+    gameOverElement.style.display = 'flex';
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (gameOver && e.code === 'Enter') location.reload();
+});
+
 function updateMonsters(dt) {
   for (const monster of monsters) {
     const toX = player.position.x - monster.position.x;
     const toZ = player.position.z - monster.position.z;
     const dist = Math.hypot(toX, toZ);
+
+    // Potwor zlapal bohatera (mozna go przeskoczyc!)
+    if (dist < 1.4 && player.position.y < 2.2 && safeTimer <= 0 && !gameOver) {
+      hitPlayer();
+      // Potwor odskakuje do tylu
+      const away = dist > 0.001 ? 4 / dist : 0;
+      monster.position.x -= toX * away;
+      monster.position.z -= toZ * away;
+      pushOutOfHouses(monster.position, 0.5);
+      continue;
+    }
     const parts = monster.userData.parts;
     let mSwing = 0;
     if (dist > 1.2) {
@@ -272,6 +312,14 @@ window.addEventListener('blur', () => keys.clear());
 const clock = new THREE.Clock();
 
 function update(dt) {
+  if (gameOver) return;
+
+  // Po zlapaniu bohater chwile mruga i jest bezpieczny
+  if (safeTimer > 0) {
+    safeTimer -= dt;
+    player.visible = safeTimer <= 0 || Math.floor(safeTimer * 10) % 2 === 0;
+  }
+
   let dx = 0;
   let dz = 0;
   if (keys.has('ArrowLeft') || keys.has('KeyA')) dx -= 1;
