@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blockwars - gra Jurka</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #87ceeb; }
+    canvas { display: block; }
+    #info {
+      position: fixed; top: 12px; left: 12px;
+      font: bold 18px sans-serif; color: #fff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, .6);
+      user-select: none;
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="info">Strzałki lub WASD = ruch &nbsp;|&nbsp; Spacja = skok</div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
