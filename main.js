@@ -143,7 +143,11 @@ const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
 const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
-const SWORD_DAMAGE = 5;    // ile serc zabiera diamentowy miecz
+// Miecze: im wyzszy poziom, tym lepszy miecz
+const SWORDS = {
+  gold:    { level: 1, damage: 4, blade: 0xffc400, glow: 0x7a5200, guard: 0xb8860b, name: 'złoty miecz' },
+  diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
+};
 const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
 const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
@@ -235,17 +239,44 @@ function addCactus(world, x, z) {
   world.cacti.push({ x, z });
 }
 
+// Piramida z wykopanym przejsciem. W srodku stoi skrzynia ze zlotym mieczem.
 function addPyramid(world, x, z, size) {
-  const pyramid = new THREE.Mesh(
-    new THREE.ConeGeometry(size / Math.SQRT2, size * 0.7, 4),
-    new THREE.MeshStandardMaterial({ color: 0xd9a441 })
-  );
+  const half = size / 2;
+  const material = new THREE.MeshStandardMaterial({ color: 0xd9a441 });
+  const pyramid = new THREE.Mesh(new THREE.ConeGeometry(size / Math.SQRT2, size * 0.7, 4), material);
   pyramid.position.set(x, size * 0.35, z);
   pyramid.rotation.y = Math.PI / 4;
   pyramid.castShadow = true;
   pyramid.receiveShadow = true;
   world.group.add(pyramid);
-  world.obstacles.push({ x, z, half: size / 2 });
+  world.pyramids.push({ x, z, half, material, faded: false });
+
+  // Wejscie do przejscia: ciemna brama ze zlota rama (od strony kamery)
+  const entrance = new THREE.Group();
+  const dark = makeBox(2.0, 2.1, 1.6, 0x1a1208);
+  dark.position.y = 1.05;
+  entrance.add(dark);
+  for (const px of [-1.15, 1.15]) {
+    const post = makeBox(0.3, 2.4, 1.8, 0xffc400);
+    post.position.set(px, 1.2, 0);
+    entrance.add(post);
+  }
+  const lintel = makeBox(2.6, 0.3, 1.8, 0xffc400);
+  lintel.position.y = 2.5;
+  entrance.add(lintel);
+  entrance.position.set(x, 0, z + half - 0.7);
+  world.group.add(entrance);
+
+  // Sciany piramidy: lewa, prawa i tylna. Miedzy nimi jest przejscie do srodka.
+  const corridor = 1.2;  // polowa szerokosci przejscia
+  const backEnd = -1.5;  // jak daleko za srodek siega przejscie
+  const sideHalf = (half - corridor) / 2;
+  world.obstacles.push({ x: x - corridor - sideHalf, z, hx: sideHalf, hz: half, half });
+  world.obstacles.push({ x: x + corridor + sideHalf, z, hx: sideHalf, hz: half, half });
+  const backHalf = (half + backEnd) / 2;
+  world.obstacles.push({ x, z: z - half + backHalf, hx: corridor, hz: backHalf, half });
+
+  addChest(world, x, z, 'gold'); // skrzynia w samym srodku piramidy
 }
 
 function addRock(world, x, z) {
@@ -354,7 +385,7 @@ function addSpawner(world, x, z) {
 }
 
 // Skrzynia z otwieranym wiekiem
-function addChest(world, x, z) {
+function addChest(world, x, z, reward) {
   const chest = new THREE.Group();
   const base = makeBox(1.2, 0.6, 0.8, 0x8d5a2b);
   base.position.y = 0.3;
@@ -371,7 +402,7 @@ function addChest(world, x, z) {
   chest.position.set(x, 0, z);
   world.group.add(chest);
   world.obstacles.push({ x, z, half: 0.6 });
-  world.chests.push({ x, z, lid, opened: false });
+  world.chests.push({ x, z, lid, opened: false, reward });
 }
 
 // Robi serduszko z klockow
@@ -502,7 +533,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], spawners: [], chests: [], pickups: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -571,7 +602,7 @@ function buildWorld(name) {
       const spot = findSpot(world, 15, 7, 12);
       if (spot) {
         addSpawner(world, spot.x, spot.z);
-        addChest(world, spot.x + 3.4, spot.z); // skrzynia stoi obok respawnu
+        addChest(world, spot.x + 3.4, spot.z, 'diamond'); // skrzynia stoi obok respawnu
       }
     }
   }
@@ -638,14 +669,16 @@ function goToWorld(name) {
 // Wypycha postac z domkow, drzew i skal, zeby przez nie nie przechodzila
 function pushOutOfObstacles(position, radius) {
   for (const o of current.obstacles) {
-    const half = o.half + radius;
+    // Przeszkoda moze byc kwadratem (half) albo prostokatem (hx, hz)
+    const halfX = (o.hx ?? o.half) + radius;
+    const halfZ = (o.hz ?? o.half) + radius;
     const dx = position.x - o.x;
     const dz = position.z - o.z;
-    if (Math.abs(dx) < half && Math.abs(dz) < half) {
-      if (half - Math.abs(dx) < half - Math.abs(dz)) {
-        position.x = o.x + Math.sign(dx || 1) * half;
+    if (Math.abs(dx) < halfX && Math.abs(dz) < halfZ) {
+      if (halfX - Math.abs(dx) < halfZ - Math.abs(dz)) {
+        position.x = o.x + Math.sign(dx || 1) * halfX;
       } else {
-        position.z = o.z + Math.sign(dz || 1) * half;
+        position.z = o.z + Math.sign(dz || 1) * halfZ;
       }
     }
   }
@@ -741,6 +774,8 @@ function checkCacti() {
 
 // ---------- Respawny, skrzynie i miecz ----------
 let hasSword = false;
+let swordLevel = 0;   // 0 = brak, 1 = zloty, 2 = diamentowy
+let swordDamage = 0;  // ile serc zabiera Twoj miecz
 let superJumps = 0;     // ile super skokow zostalo
 let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
 let spaceHeld = false;
@@ -813,10 +848,9 @@ function showMessage(text) {
 
 // Miecz w prawej rece (widac go dopiero po otwarciu skrzyni)
 const sword = new THREE.Group();
-const blade = makeBox(0.12, 0.06, 1.3, 0x40e0ff); // diamentowe ostrze
-blade.material.emissive.set(0x0a6f8a); // lekko swieci
+const blade = makeBox(0.12, 0.06, 1.3, 0xffffff); // kolor ustawia sie po zdobyciu miecza
 blade.position.z = 0.8;
-const guard = makeBox(0.45, 0.1, 0.1, 0x18a0c8);
+const guard = makeBox(0.45, 0.1, 0.1, 0xffffff);
 guard.position.z = 0.15;
 const handle = makeBox(0.1, 0.1, 0.25, 0x5d4037);
 sword.add(blade, guard, handle);
@@ -868,12 +902,19 @@ function openChest() {
   shieldTimer = SHIELD_TIME;   // tarcza: potwory nie moga atakowac
   superJumps = SUPER_JUMPS;    // i dwa super skoki
   showPower();
-  if (hasSword) {
-    showMessage('Tarcza! Przez 10 sekund potwory nie mogą Cię atakować.');
-  } else {
+  const reward = SWORDS[chest.reward];
+  if (reward && reward.level > swordLevel) {
+    // Nowy, lepszy miecz
     hasSword = true;
+    swordLevel = reward.level;
+    swordDamage = reward.damage;
+    blade.material.color.set(reward.blade);
+    blade.material.emissive.set(reward.glow);
+    guard.material.color.set(reward.guard);
     sword.visible = true;
-    showMessage('Masz diamentowy miecz! Zabiera potworom 5 serc.');
+    showMessage('Masz ' + reward.name + '! Zabiera potworom ' + reward.damage + (reward.damage < 5 ? ' serca.' : ' serc.'));
+  } else {
+    showMessage('Masz już lepszy miecz. Dostajesz tarczę na 10 sekund!');
   }
 }
 
@@ -905,7 +946,7 @@ function punch() {
 
   const data = target.userData;
   // Po super skoku cios zabiera 2 razy wiecej (jeden raz)
-  const damage = (hasSword ? SWORD_DAMAGE : PUNCH_DAMAGE) * (doubleHit ? 2 : 1);
+  const damage = (hasSword ? swordDamage : PUNCH_DAMAGE) * (doubleHit ? 2 : 1);
   if (doubleHit) {
     doubleHit = false;
     showPower();
@@ -1202,6 +1243,17 @@ function update(dt) {
   bubble.visible = shieldTimer > 0;
   const shieldText = shieldTimer > 0 ? '🛡️ ' + Math.ceil(shieldTimer) : '';
   if (shieldElement.textContent !== shieldText) shieldElement.textContent = shieldText;
+
+  // Kiedy jestes w piramidzie, robi sie przezroczysta, zeby bylo Cie widac
+  for (const p of current.pyramids) {
+    const inside = Math.abs(player.position.x - p.x) < p.half && Math.abs(player.position.z - p.z) < p.half;
+    if (inside !== p.faded) {
+      p.faded = inside;
+      p.material.transparent = inside;
+      p.material.opacity = inside ? 0.25 : 1;
+      p.material.needsUpdate = true;
+    }
+  }
 
   updatePickups(dt);
   updateSpawners(dt);
