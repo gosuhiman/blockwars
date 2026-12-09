@@ -42,13 +42,62 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 // ---------- Bohater (klocek) ----------
-const player = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 1, 1),
-  new THREE.MeshStandardMaterial({ color: 0xff3b30 })
-);
-player.position.set(0, 0.5, 0);
-player.castShadow = true;
+// Robi jeden klocek w podanym kolorze
+function makeBox(w, h, d, color) {
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color })
+  );
+  box.castShadow = true;
+  return box;
+}
+
+// Robi reke albo noge, ktora moze sie machac (obraca sie u gory)
+function makeLimb(w, h, d, color, x, y) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, 0);
+  const box = makeBox(w, h, d, color);
+  box.position.y = -h / 2;
+  pivot.add(box);
+  return pivot;
+}
+
+const SKIN = 0xffcc99;   // skora
+const SHIRT = 0xff3b30;  // koszulka
+const PANTS = 0x2255cc;  // spodnie
+const HAIR = 0x4a2f1a;   // wlosy
+
+const player = new THREE.Group(); // stopy sa na wysokosci 0
+
+const torso = makeBox(0.6, 0.7, 0.3, SHIRT);
+torso.position.y = 1.05;
+player.add(torso);
+
+const head = makeBox(0.45, 0.45, 0.45, SKIN);
+head.position.y = 1.65;
+player.add(head);
+
+const hair = makeBox(0.5, 0.15, 0.5, HAIR);
+hair.position.y = 1.9;
+player.add(hair);
+
+const eyeL = makeBox(0.08, 0.08, 0.02, 0x222222);
+eyeL.position.set(-0.1, 1.7, 0.23);
+player.add(eyeL);
+const eyeR = makeBox(0.08, 0.08, 0.02, 0x222222);
+eyeR.position.set(0.1, 1.7, 0.23);
+player.add(eyeR);
+
+const armL = makeLimb(0.2, 0.7, 0.2, SKIN, -0.4, 1.4);
+const armR = makeLimb(0.2, 0.7, 0.2, SKIN, 0.4, 1.4);
+const legL = makeLimb(0.25, 0.7, 0.25, PANTS, -0.15, 0.7);
+const legR = makeLimb(0.25, 0.7, 0.25, PANTS, 0.15, 0.7);
+player.add(armL, armR, legL, legR);
+
 scene.add(player);
+
+let walkTime = 0; // do machania rekami i nogami
+let swing = 0;
 
 const SPEED = 6;       // jak szybko biega
 const JUMP = 8;        // jak wysoko skacze
@@ -80,7 +129,16 @@ function update(dt) {
     const len = Math.hypot(dx, dz);
     player.position.x += (dx / len) * SPEED * dt;
     player.position.z += (dz / len) * SPEED * dt;
+    player.rotation.y = Math.atan2(dx, dz); // patrzy tam, gdzie idzie
+    walkTime += dt * 12;
+    swing = Math.sin(walkTime) * 0.8;
+  } else {
+    swing *= 0.8; // staje spokojnie
   }
+  legL.rotation.x = swing;
+  legR.rotation.x = -swing;
+  armL.rotation.x = -swing;
+  armR.rotation.x = swing;
 
   // Nie spadamy z mapy
   const limit = GROUND_SIZE / 2 - 0.5;
@@ -94,8 +152,8 @@ function update(dt) {
   }
   velocityY -= GRAVITY * dt;
   player.position.y += velocityY * dt;
-  if (player.position.y <= 0.5) {
-    player.position.y = 0.5;
+  if (player.position.y <= 0) {
+    player.position.y = 0;
     velocityY = 0;
     onGround = true;
   }
@@ -106,7 +164,7 @@ function update(dt) {
 
   // Kamera idzie za bohaterem
   camera.position.set(player.position.x, player.position.y + 7, player.position.z + 10);
-  camera.lookAt(player.position);
+  camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
 }
 
 renderer.setAnimationLoop(() => {
