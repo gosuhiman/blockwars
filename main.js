@@ -109,11 +109,81 @@ player.add(armL, armR, legL, legR);
 
 scene.add(player);
 
+// ---------- Domki ----------
+const HOUSE_COUNT = 14; // ile domkow
+const HOUSE_SIZE = 4;   // szerokosc domku
+const WALL_COLORS = [0xf5deb3, 0xffe082, 0xffab91, 0xb3e5fc, 0xe1bee7, 0xffffff];
+const ROOF_COLORS = [0xb71c1c, 0x6d4c41, 0x37474f];
+const houses = []; // srodki domkow, zeby nie dalo sie przez nie przechodzic
+
+function makeHouse() {
+  const house = new THREE.Group();
+
+  const walls = makeBox(HOUSE_SIZE, 3, HOUSE_SIZE, WALL_COLORS[Math.floor(Math.random() * WALL_COLORS.length)]);
+  walls.position.y = 1.5;
+  walls.receiveShadow = true;
+  house.add(walls);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(HOUSE_SIZE * 0.85, 2, 4),
+    new THREE.MeshStandardMaterial({ color: ROOF_COLORS[Math.floor(Math.random() * ROOF_COLORS.length)] })
+  );
+  roof.position.y = 4;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  house.add(roof);
+
+  const door = makeBox(0.9, 1.7, 0.1, 0x5d4037);
+  door.position.set(0, 0.85, HOUSE_SIZE / 2);
+  house.add(door);
+
+  for (const x of [-1.2, 1.2]) {
+    const windowBox = makeBox(0.8, 0.8, 0.1, 0x81d4fa);
+    windowBox.position.set(x, 1.8, HOUSE_SIZE / 2);
+    house.add(windowBox);
+  }
+  return house;
+}
+
+for (let i = 0; i < HOUSE_COUNT; i++) {
+  // Szukamy wolnego miejsca: nie na srodku i nie na innym domku
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const range = GROUND_SIZE - HOUSE_SIZE * 2;
+    const x = (Math.random() - 0.5) * range;
+    const z = (Math.random() - 0.5) * range;
+    const farFromStart = Math.hypot(x, z) > 8;
+    const farFromHouses = houses.every(h => Math.hypot(h.x - x, h.z - z) > HOUSE_SIZE * 2);
+    if (farFromStart && farFromHouses) {
+      const house = makeHouse();
+      house.position.set(x, 0, z);
+      scene.add(house);
+      houses.push({ x, z });
+      break;
+    }
+  }
+}
+
+// Wypycha postac z domku, zeby nie przechodzila przez sciany
+function pushOutOfHouses(position, radius) {
+  const half = HOUSE_SIZE / 2 + radius;
+  for (const h of houses) {
+    const dx = position.x - h.x;
+    const dz = position.z - h.z;
+    if (Math.abs(dx) < half && Math.abs(dz) < half) {
+      if (half - Math.abs(dx) < half - Math.abs(dz)) {
+        position.x = h.x + Math.sign(dx || 1) * half;
+      } else {
+        position.z = h.z + Math.sign(dz || 1) * half;
+      }
+    }
+  }
+}
+
 let walkTime = 0; // do machania rekami i nogami
 let swing = 0;
 
 // ---------- Potwory ----------
-const MONSTER_COUNT = 6;   // ile potworow
+const MONSTER_COUNT = 18;  // ile potworow
 const MONSTER_SPEED = 2.5; // jak szybko chodza
 const MONSTER_BLACK = 0x111111;
 const monsters = [];
@@ -173,6 +243,7 @@ function updateMonsters(dt) {
       // Idzie w strone bohatera
       monster.position.x += (toX / dist) * MONSTER_SPEED * dt;
       monster.position.z += (toZ / dist) * MONSTER_SPEED * dt;
+      pushOutOfHouses(monster.position, 0.5);
       monster.userData.walkTime += dt * 8;
       mSwing = Math.sin(monster.userData.walkTime) * 0.6;
     }
@@ -230,6 +301,7 @@ function update(dt) {
   const limit = GROUND_SIZE / 2 - 0.5;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -limit, limit);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -limit, limit);
+  pushOutOfHouses(player.position, 0.4);
 
   // Skok
   if (keys.has('Space') && onGround) {
