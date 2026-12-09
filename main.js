@@ -29,9 +29,10 @@ sun.shadow.camera.right = 30;
 sun.shadow.camera.top = 30;
 sun.shadow.camera.bottom = -30;
 scene.add(sun);
+scene.add(sun.target);
 
 // ---------- Ziemia ----------
-const GROUND_SIZE = 40;
+const GROUND_SIZE = 120; // wielkosc mapy
 const ground = new THREE.Mesh(
   new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
   new THREE.MeshStandardMaterial({ color: 0x4caf50 })
@@ -98,6 +99,10 @@ function update(dt) {
     velocityY = 0;
     onGround = true;
   }
+
+  // Slonce idzie za bohaterem, zeby cien byl wszedzie
+  sun.position.set(player.position.x + 10, 20, player.position.z + 8);
+  sun.target.position.set(player.position.x, 0, player.position.z);
 
   // Kamera idzie za bohaterem
   camera.position.set(player.position.x, player.position.y + 7, player.position.z + 10);
