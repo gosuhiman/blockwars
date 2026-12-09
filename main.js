@@ -148,6 +148,9 @@ const SWORDS = {
   gold:    { level: 1, damage: 4, blade: 0xffc400, glow: 0x7a5200, guard: 0xb8860b, name: 'złoty miecz' },
   diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
 };
+const RAGGED_MONSTER_COUNT = 5;        // ile niebieskich potworow w podartym ubraniu jest w kazdym swiecie
+const RAGGED_MONSTER_COLOR = 0x1e88e5; // niebieski
+const RAGGED_CLOTHES_COLOR = 0x2e9d32; // zielone ubranie
 const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
 const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
@@ -436,9 +439,9 @@ function makeSword() {
 }
 
 // Robi potwora. big = true robi wielkiego, groznego potwora.
-function makeMonster(big = false, potion = false) {
+function makeMonster(big = false, potion = false, ragged = false) {
   const m = new THREE.Group();
-  const color = big ? BIG_MONSTER_COLOR : potion ? POTION_MONSTER_COLOR : MONSTER_BLACK;
+  const color = big ? BIG_MONSTER_COLOR : potion ? POTION_MONSTER_COLOR : ragged ? RAGGED_MONSTER_COLOR : MONSTER_BLACK;
   const maxHp = big ? BIG_MONSTER_HEARTS : MONSTER_HEARTS;
 
   const body = makeBox(0.8, 0.9, 0.45, color);
@@ -474,6 +477,28 @@ function makeMonster(big = false, potion = false) {
   };
   m.add(parts.armL, parts.armR, parts.legL, parts.legR);
   m.userData.parts = parts;
+
+  if (ragged) {
+    // Podarte zielone ubranie: koszulka z postrzepionym dolem, jeden rekaw i strzepy spodni
+    const shirt = makeBox(0.88, 0.45, 0.53, RAGGED_CLOTHES_COLOR);
+    shirt.position.y = 1.5;
+    m.add(shirt);
+    const stripLengths = [0.4, 0.15, 0.5, 0.1, 0.3]; // kazdy strzep ma inna dlugosc
+    stripLengths.forEach((length, i) => {
+      const strip = makeBox(0.16, length, 0.53, RAGGED_CLOTHES_COLOR);
+      strip.position.set(-0.36 + i * 0.18, 1.28 - length / 2, 0);
+      m.add(strip);
+    });
+    const sleeve = makeBox(0.3, 0.35, 0.3, RAGGED_CLOTHES_COLOR);
+    sleeve.position.y = -0.2;
+    parts.armL.add(sleeve);
+    const pantsL = makeBox(0.36, 0.45, 0.36, RAGGED_CLOTHES_COLOR);
+    pantsL.position.y = -0.25;
+    parts.legL.add(pantsL);
+    const pantsR = makeBox(0.36, 0.2, 0.36, RAGGED_CLOTHES_COLOR);
+    pantsR.position.y = -0.12;
+    parts.legR.add(pantsR);
+  }
 
   m.userData.potion = potion;
   m.userData.flying = false;
@@ -617,11 +642,15 @@ function buildWorld(name) {
     world.pickups.push({ mesh, hiddenTimer: 0 });
   }
 
-  const monsterCount = info.monsters + BIG_MONSTER_COUNT + POTION_MONSTER_COUNT;
+  const firstBig = info.monsters;
+  const firstPotion = firstBig + BIG_MONSTER_COUNT;
+  const firstRagged = firstPotion + POTION_MONSTER_COUNT;
+  const monsterCount = firstRagged + RAGGED_MONSTER_COUNT;
   for (let i = 0; i < monsterCount; i++) {
-    const big = i >= info.monsters && i < info.monsters + BIG_MONSTER_COUNT; // 3 wielkie
-    const potion = i >= info.monsters + BIG_MONSTER_COUNT;                   // 4 z mikstura
-    const monster = makeMonster(big, potion);
+    const big = i >= firstBig && i < firstPotion;       // 3 wielkie
+    const potion = i >= firstPotion && i < firstRagged; // 4 z mikstura
+    const ragged = i >= firstRagged;                    // 5 w podartym ubraniu
+    const monster = makeMonster(big, potion, ragged);
     placeMonsterFarFrom(monster, 0, 0);
     world.group.add(monster);
     world.monsters.push(monster);
