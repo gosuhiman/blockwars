@@ -66,6 +66,7 @@ const PANTS = 0x2255cc;  // spodnie
 const HAIR = 0x4a2f1a;   // wlosy
 
 const player = new THREE.Group(); // stopy sa na wysokosci 0
+player.rotation.order = 'YXZ';    // zeby mogl sie pochylac do przodu przy plywaniu
 
 const torso = makeBox(0.6, 0.7, 0.3, SHIRT);
 torso.position.y = 1.05;
@@ -127,7 +128,8 @@ const WORLD_INFO = {
   morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 10 },
   dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 10 },
 };
-const TRAVEL_WORLDS = ['pustynia', 'morze', 'dzungla']; // dokad prowadza domki w wiosce
+// Klawisze w domku: ktory klawisz przenosi do ktorego swiata
+const TRAVEL_KEYS = { KeyA: 'pustynia', KeyD: 'morze', KeyF: 'dzungla' };
 
 const WALL_COLORS = [0xf5deb3, 0xffe082, 0xffab91, 0xb3e5fc, 0xe1bee7, 0xffffff];
 const ROOF_COLORS = [0xb71c1c, 0x6d4c41, 0x37474f];
@@ -169,7 +171,7 @@ function addHouse(world, x, z, target) {
   house.add(door);
 
   // Kolorowa tabliczka nad drzwiami pokazuje, dokad prowadzi domek
-  const sign = makeBox(1.1, 0.5, 0.12, WORLD_INFO[target].sign);
+  const sign = makeBox(1.1, 0.5, 0.12, target ? WORLD_INFO[target].sign : 0x9c27b0);
   sign.position.set(0, 2.2, HOUSE_SIZE / 2);
   house.add(sign);
 
@@ -277,6 +279,7 @@ function addIsland(world, x, z, radius) {
   island.position.set(x, 0, z);
   island.receiveShadow = true;
   world.group.add(island);
+  world.islands.push({ x, z, radius });
   const palms = Math.max(1, Math.floor(radius / 2.5));
   for (let i = 0; i < palms; i++) {
     const angle = rand(0, Math.PI * 2);
@@ -331,7 +334,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -344,7 +347,7 @@ function buildWorld(name) {
   if (name === 'wioska') {
     for (let i = 0; i < 15; i++) {
       const spot = findSpot(world, 8, 6);
-      if (spot) addHouse(world, spot.x, spot.z, TRAVEL_WORLDS[i % TRAVEL_WORLDS.length]);
+      if (spot) addHouse(world, spot.x, spot.z, null); // w srodku wybierasz swiat
     }
   } else {
     // Domek powrotny do wioski, zaraz obok miejsca startu
@@ -453,6 +456,17 @@ function pushOutOfObstacles(position, radius) {
   }
 }
 
+// ---------- Plywanie ----------
+const SWIM_SPEED = 3.5;   // jak szybko plywa
+const FAST_BOOST = 1.8;   // ile razy szybciej po dwoch szybkich kliknieciach
+const WATER_DEPTH = -0.9; // jak gleboko zanurza sie postac
+
+// Czy to miejsce jest w wodzie? (tylko w swiecie Morze, poza wyspami)
+function isInWater(position) {
+  if (current.name !== 'morze') return false;
+  return current.islands.every(i => Math.hypot(position.x - i.x, position.z - i.z) > i.radius);
+}
+
 // Szuka domku, przy ktorym stoi bohater
 function findNearDoor() {
   for (const door of current.doors) {
@@ -524,10 +538,14 @@ function updateMonsters(dt) {
 
     const parts = monster.userData.parts;
     let mSwing = 0;
+    // W wodzie potwor sie zanurza i jest wolniejszy
+    const monsterInWater = isInWater(monster.position);
+    monster.position.y = monsterInWater ? WATER_DEPTH : 0;
+    const monsterSpeed = monsterInWater ? MONSTER_SPEED * 0.6 : MONSTER_SPEED;
     if (dist > 1.2) {
       // Idzie w strone bohatera
-      monster.position.x += (toX / dist) * MONSTER_SPEED * dt;
-      monster.position.z += (toZ / dist) * MONSTER_SPEED * dt;
+      monster.position.x += (toX / dist) * monsterSpeed * dt;
+      monster.position.z += (toZ / dist) * monsterSpeed * dt;
       pushOutOfObstacles(monster.position, 0.5);
       monster.userData.walkTime += dt * 8;
       mSwing = Math.sin(monster.userData.walkTime) * 0.6;
@@ -541,23 +559,70 @@ function updateMonsters(dt) {
   }
 }
 
+// ---------- Menu w domku ----------
+const menuElement = document.getElementById('menu');
+let menuOpen = false;
+
+function openMenu() {
+  menuOpen = true;
+  keys.clear();
+  fastKey = null;
+  menuElement.style.display = 'flex';
+}
+
+function closeMenu() {
+  menuOpen = false;
+  menuElement.style.display = 'none';
+}
+
 // ---------- Klawiatura ----------
 const keys = new Set();
+const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const lastTap = {};  // kiedy ostatnio kliknieto klawisz
+let fastKey = null;  // klawisz, ktory wlaczyl szybki ruch
 window.addEventListener('keydown', (e) => {
-  keys.add(e.code);
+  // Dwa szybkie klikniecia klawisza ruchu = szybki ruch
+  if (MOVE_KEYS.includes(e.code) && !e.repeat) {
+    const now = performance.now();
+    if (now - (lastTap[e.code] || 0) < 300) fastKey = e.code;
+    lastTap[e.code] = now;
+  }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (gameOver && e.code === 'Enter') location.reload();
+  if (gameOver || e.repeat) return;
+
+  // Jestesmy w domku: wybieramy swiat
+  if (menuOpen) {
+    if (TRAVEL_KEYS[e.code]) {
+      closeMenu();
+      goToWorld(TRAVEL_KEYS[e.code]);
+    } else if (e.code === 'KeyT' || e.code === 'Escape') {
+      closeMenu(); // wychodzimy z domku
+    }
+    return;
+  }
+
+  keys.add(e.code);
   // T = wejdz do domku
-  if (e.code === 'KeyT' && !e.repeat && !gameOver && nearDoor) goToWorld(nearDoor.target);
+  if (e.code === 'KeyT' && nearDoor) {
+    if (nearDoor.target) goToWorld(nearDoor.target);
+    else openMenu();
+  }
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === fastKey) fastKey = null;
+});
+window.addEventListener('blur', () => {
+  keys.clear();
+  fastKey = null;
+});
 
 // ---------- Petla gry ----------
 const clock = new THREE.Clock();
 
 function update(dt) {
-  if (gameOver) return;
+  if (gameOver || menuOpen) return; // w domku gra czeka
 
   // Po zlapaniu bohater chwile mruga i jest bezpieczny
   if (safeTimer > 0) {
@@ -572,20 +637,38 @@ function update(dt) {
   if (keys.has('ArrowUp') || keys.has('KeyW')) dz -= 1;
   if (keys.has('ArrowDown') || keys.has('KeyS')) dz += 1;
 
-  if (dx !== 0 || dz !== 0) {
+  const swimming = isInWater(player.position);
+  const moving = dx !== 0 || dz !== 0;
+  const fast = fastKey !== null && keys.has(fastKey);
+
+  if (moving) {
     const len = Math.hypot(dx, dz);
-    player.position.x += (dx / len) * SPEED * dt;
-    player.position.z += (dz / len) * SPEED * dt;
+    const speed = (swimming ? SWIM_SPEED : SPEED) * (fast ? FAST_BOOST : 1);
+    player.position.x += (dx / len) * speed * dt;
+    player.position.z += (dz / len) * speed * dt;
     player.rotation.y = Math.atan2(dx, dz); // patrzy tam, gdzie idzie
-    walkTime += dt * 12;
+    walkTime += dt * (fast ? 18 : 12);
     swing = Math.sin(walkTime) * 0.8;
   } else {
     swing *= 0.8; // staje spokojnie
   }
-  legL.rotation.x = swing;
-  legR.rotation.x = -swing;
-  armL.rotation.x = -swing;
-  armR.rotation.x = swing;
+
+  if (swimming) {
+    // Plynie: kladzie sie na wodzie, macha rekami w kolko i kopie nogami
+    const tilt = moving ? 1.1 : 0.15;
+    player.rotation.x += (tilt - player.rotation.x) * Math.min(1, dt * 8);
+    if (!moving) walkTime += dt * 3; // spokojnie utrzymuje sie na wodzie
+    armL.rotation.x = moving ? -walkTime * 0.6 : Math.sin(walkTime) * 0.5 - 1.2;
+    armR.rotation.x = moving ? -walkTime * 0.6 + Math.PI : -Math.sin(walkTime) * 0.5 - 1.2;
+    legL.rotation.x = Math.sin(walkTime * 1.5) * 0.4;
+    legR.rotation.x = -Math.sin(walkTime * 1.5) * 0.4;
+  } else {
+    player.rotation.x += (0 - player.rotation.x) * Math.min(1, dt * 10);
+    legL.rotation.x = swing;
+    legR.rotation.x = -swing;
+    armL.rotation.x = -swing;
+    armR.rotation.x = swing;
+  }
 
   // Nie spadamy z mapy
   const limit = GROUND_SIZE / 2 - 0.5;
@@ -594,14 +677,15 @@ function update(dt) {
   pushOutOfObstacles(player.position, 0.4);
 
   // Skok
+  const floorY = swimming ? WATER_DEPTH : 0; // w wodzie postac sie zanurza
   if (keys.has('Space') && onGround) {
-    velocityY = JUMP;
+    velocityY = swimming ? JUMP * 0.6 : JUMP; // z wody skacze sie nizej
     onGround = false;
   }
   velocityY -= GRAVITY * dt;
   player.position.y += velocityY * dt;
-  if (player.position.y <= 0) {
-    player.position.y = 0;
+  if (player.position.y <= floorY) {
+    player.position.y = floorY;
     velocityY = 0;
     onGround = true;
   }
@@ -611,10 +695,9 @@ function update(dt) {
   // Czy stoimy przy domku?
   nearDoor = findNearDoor();
   if (nearDoor) {
-    const title = WORLD_INFO[nearDoor.target].title;
-    showHint(nearDoor.target === 'wioska'
-      ? 'Naciśnij T, żeby wrócić do świata: ' + title
-      : 'Naciśnij T, żeby wejść do świata: ' + title);
+    showHint(nearDoor.target
+      ? 'Naciśnij T, żeby wrócić do świata: ' + WORLD_INFO[nearDoor.target].title
+      : 'Naciśnij T, żeby wejść do domku');
   } else {
     showHint('');
   }
