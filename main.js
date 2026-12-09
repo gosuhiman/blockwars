@@ -147,6 +147,7 @@ const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwa
 const SWORDS = {
   gold:    { level: 1, damage: 4, blade: 0xffc400, glow: 0x7a5200, guard: 0xb8860b, name: 'złoty miecz' },
   diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
+  gem:     { level: 3, damage: 6, blade: 0x9e9e9e, glow: 0x222222, guard: 0x616161, name: 'szary miecz z klejnotami' },
 };
 const RAGGED_MONSTER_COUNT = 5;        // ile niebieskich potworow w podartym ubraniu jest w kazdym swiecie
 const RAGGED_MONSTER_COLOR = 0x1e88e5; // niebieski
@@ -599,7 +600,12 @@ function buildWorld(name) {
     for (let i = 0; i < 9; i++) {
       const radius = rand(4, 8);
       const spot = findSpot(world, 22, radius + 3, 10);
-      if (spot) addIsland(world, spot.x, spot.z, radius);
+      if (!spot) continue;
+      addIsland(world, spot.x, spot.z, radius);
+      if (world.chests.length === 0) {
+        // Na jednej wysepce stoi skrzynia z szarym mieczem z klejnotami
+        addChest(world, spot.x, spot.z + radius * 0.8, 'gem');
+      }
     }
     for (let i = 0; i < 12; i++) {
       const spot = findSpot(world, 14, 2);
@@ -913,6 +919,19 @@ const guard = makeBox(0.45, 0.1, 0.1, 0xffffff);
 guard.position.z = 0.15;
 const handle = makeBox(0.1, 0.1, 0.25, 0x5d4037);
 sword.add(blade, guard, handle);
+
+// Klejnoty na mieczu (widac je tylko na szarym mieczu z klejnotami)
+const gems = new THREE.Group();
+[[0xff1744, 0.45], [0x00e676, 0.8], [0xd500f9, 1.15]].forEach(([gemColor, z]) => {
+  const gem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: gemColor }));
+  gem.position.z = z;
+  gems.add(gem);
+});
+const guardGem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshBasicMaterial({ color: 0x2979ff }));
+guardGem.position.z = 0.15;
+gems.add(guardGem);
+gems.visible = false;
+sword.add(gems);
 sword.position.set(0, -0.68, 0.05);
 sword.visible = false;
 armR.add(sword);
@@ -970,6 +989,7 @@ function openChest() {
     blade.material.color.set(reward.blade);
     blade.material.emissive.set(reward.glow);
     guard.material.color.set(reward.guard);
+    gems.visible = chest.reward === 'gem';
     sword.visible = true;
     showMessage('Masz ' + reward.name + '! Zabiera potworom ' + reward.damage + (reward.damage < 5 ? ' serca.' : ' serc.'));
   } else {
