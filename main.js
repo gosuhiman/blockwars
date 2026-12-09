@@ -81,6 +81,19 @@ const hair = makeBox(0.5, 0.15, 0.5, HAIR);
 hair.position.y = 1.9;
 player.add(hair);
 
+// Czapka: daszek i wieza z klockow
+const HAT_BLOCKS = 20;      // ile klockow ma czapka
+const HAT_BLOCK_HEIGHT = 0.2;
+const brim = makeBox(0.7, 0.06, 0.7, 0x222222);
+brim.position.y = 2.0;
+player.add(brim);
+for (let i = 0; i < HAT_BLOCKS; i++) {
+  const color = i % 2 === 0 ? 0xffd500 : 0x7b2cff; // zolty i fioletowy na zmiane
+  const block = makeBox(0.4, HAT_BLOCK_HEIGHT, 0.4, color);
+  block.position.y = 2.03 + HAT_BLOCK_HEIGHT / 2 + i * HAT_BLOCK_HEIGHT;
+  player.add(block);
+}
+
 const eyeL = makeBox(0.08, 0.08, 0.02, 0x222222);
 eyeL.position.set(-0.1, 1.7, 0.23);
 player.add(eyeL);
@@ -238,7 +251,7 @@ function update(dt) {
   sun.target.position.set(player.position.x, 0, player.position.z);
 
   // Kamera idzie za bohaterem
-  camera.position.set(player.position.x, player.position.y + 7, player.position.z + 10);
+  camera.position.set(player.position.x, player.position.y + 8, player.position.z + 12);
   camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
 }
 
