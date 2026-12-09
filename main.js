@@ -160,6 +160,13 @@ const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
 const FLY_TIME = 10;                   // ile sekund latasz po wypiciu mikstury
 const FLY_MAX_HEIGHT = 14;             // jak wysoko mozna wleciec
+const BIG_KILLS_PER_TURRET = 2; // za ile duzych potworow dostajesz wiezyczke
+const TURRET_DAMAGE = 2;        // ile serc zabiera strzal wiezyczki
+const TURRET_RANGE = 14;        // jak daleko strzela
+const TURRET_RELOAD = 1;        // co ile sekund strzela
+const TURRET_BIG_TIME = 20;     // tyle sekund 1 duzy potwor niszczy wiezyczke
+const TURRET_SMALL_COUNT = 10;  // tyle malych potworow...
+const TURRET_SMALL_TIME = 30;   // ...niszczy wiezyczke w tyle sekund
 const SUPER_JUMPS = 2;     // ile super skokow daje skrzynia
 const SUPER_JUMP = 17;     // jak mocny jest super skok (zwykly to 8)
 const SHIELD_TIME = 10;    // ile sekund po otwarciu skrzyni potwory nie moga atakowac
@@ -564,7 +571,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -881,6 +888,7 @@ function showPower() {
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
+  if (turretsReady > 0) parts.push('🗼 Wieżyczki: ' + turretsReady + ' (P = postaw)');
   powerElement.textContent = parts.join('   ');
 }
 let shieldTimer = 0; // ile sekund jeszcze dziala tarcza
@@ -1100,6 +1108,12 @@ function punch() {
     doubleHit = false;
     showPower();
   }
+  damageMonster(target, damage, player.position.x, player.position.z, 2.5);
+}
+
+// Zabiera potworowi serca. Uzywa tego Twoj cios i wiezyczka.
+function damageMonster(monster, damage, fromX, fromZ, knockback) {
+  const data = monster.userData;
   data.hp = Math.max(0, data.hp - damage);
   playGroan(data.baseScale > 1); // uderzony potwor jeczy
   data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
@@ -1115,16 +1129,136 @@ function punch() {
       showPower();
       showMessage('Masz miksturę! Naciśnij Y, żeby ją wypić i latać.');
     }
+    if (data.baseScale > 1) {
+      // Za kazde 2 duze potwory dostajesz wiezyczke
+      bigKillsForTurret += 1;
+      if (bigKillsForTurret >= BIG_KILLS_PER_TURRET) {
+        bigKillsForTurret = 0;
+        turretsReady += 1;
+        showPower();
+        showMessage('Masz wieżyczkę! Naciśnij P, żeby ją postawić.');
+      }
+    }
     if (countKill(data.baseScale > 1)) {
       showMessage('Zadanie zrobione! Tarcza ochronna na 60 sekund!');
     }
-  } else if (targetDist > 0.001) {
-    // Potwor odlatuje do tylu
-    target.position.x += (toX / targetDist) * 2.5;
-    target.position.z += (toZ / targetDist) * 2.5;
-    if (!data.flying) pushOutOfObstacles(target.position, 0.5);
+    return;
+  }
+  // Potwor odlatuje do tylu
+  const awayX = monster.position.x - fromX;
+  const awayZ = monster.position.z - fromZ;
+  const awayDist = Math.hypot(awayX, awayZ);
+  if (awayDist > 0.001 && knockback > 0) {
+    monster.position.x += (awayX / awayDist) * knockback;
+    monster.position.z += (awayZ / awayDist) * knockback;
+    if (!data.flying) pushOutOfObstacles(monster.position, 0.5);
   }
 }
+
+// ---------- Wiezyczki ----------
+let turretsReady = 0;      // ile wiezyczek mozesz postawic
+let bigKillsForTurret = 0; // ile duzych potworow pokonales od ostatniej wiezyczki
+
+// Stawia wiezyczke przed bohaterem
+function placeTurret() {
+  if (turretsReady <= 0) return;
+  const x = player.position.x + Math.sin(player.rotation.y) * 2;
+  const z = player.position.z + Math.cos(player.rotation.y) * 2;
+  turretsReady -= 1;
+  showPower();
+
+  const mesh = new THREE.Group();
+  const base = makeBox(1, 1.1, 1, 0x607d8b);
+  base.position.y = 0.55;
+  mesh.add(base);
+  const head = new THREE.Group(); // glowa obraca sie w strone potwora
+  head.position.y = 1.45;
+  const dome = makeBox(0.8, 0.6, 0.8, 0x37474f);
+  const barrel = makeBox(0.2, 0.2, 1.1, 0x212121);
+  barrel.position.z = 0.7;
+  const light = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+  light.position.y = 0.4;
+  head.add(dome, barrel, light);
+  mesh.add(head);
+  // Pasek zycia wiezyczki
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.15, 0.15), new THREE.MeshBasicMaterial({ color: 0x00e676 }));
+  bar.position.y = 2.4;
+  mesh.add(bar);
+  // Promien strzalu (widac go tylko przez chwile)
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1), new THREE.MeshBasicMaterial({ color: 0xffea00 }));
+  beam.visible = false;
+  current.group.add(beam);
+
+  mesh.position.set(x, 0, z);
+  current.group.add(mesh);
+  const obstacle = { x, z, half: 0.5 };
+  current.obstacles.push(obstacle);
+  current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0 });
+  showMessage('Wieżyczka stoi i strzela w potwory!');
+}
+
+// Szuka wiezyczki blisko podanego miejsca
+function findTurretNear(position, maxDist) {
+  let best = null;
+  let bestDist = maxDist;
+  for (const turret of current.turrets) {
+    const dist = Math.hypot(turret.x - position.x, turret.z - position.z);
+    if (dist < bestDist) {
+      best = turret;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function updateTurrets(dt) {
+  for (const turret of current.turrets) {
+    // Promien znika po chwili
+    if (turret.beamTimer > 0) {
+      turret.beamTimer -= dt;
+      if (turret.beamTimer <= 0) turret.beam.visible = false;
+    }
+    turret.bar.scale.x = Math.max(0.02, turret.hp);
+
+    // Zniszczona wiezyczka znika
+    if (turret.hp <= 0) {
+      current.group.remove(turret.mesh);
+      current.group.remove(turret.beam);
+      current.obstacles.splice(current.obstacles.indexOf(turret.obstacle), 1);
+      turret.gone = true;
+      showMessage('Potwory zniszczyły wieżyczkę!');
+      continue;
+    }
+
+    // Szuka najblizszego potwora
+    let target = null;
+    let targetDist = TURRET_RANGE;
+    for (const monster of current.monsters) {
+      if (monster.userData.dying) continue;
+      const dist = Math.hypot(monster.position.x - turret.x, monster.position.z - turret.z);
+      if (dist < targetDist) {
+        target = monster;
+        targetDist = dist;
+      }
+    }
+    turret.reload -= dt;
+    if (!target) continue;
+    turret.head.rotation.y = Math.atan2(target.position.x - turret.x, target.position.z - turret.z);
+    if (turret.reload > 0) continue;
+
+    // Strzal!
+    turret.reload = TURRET_RELOAD;
+    const aimY = target.position.y + 1.2 * target.userData.baseScale;
+    turret.beam.position.set((turret.x + target.position.x) / 2, (1.45 + aimY) / 2, (turret.z + target.position.z) / 2);
+    turret.beam.lookAt(target.position.x, aimY, target.position.z);
+    turret.beam.scale.z = Math.hypot(targetDist, aimY - 1.45);
+    turret.beam.visible = true;
+    turret.beamTimer = 0.12;
+    damageMonster(target, TURRET_DAMAGE, turret.x, turret.z, 0.6);
+  }
+  current.turrets = current.turrets.filter(turret => !turret.gone);
+}
+
 
 function updateMonsters(dt) {
   // Pokonane potwory kurcza sie i znikaja
@@ -1205,17 +1339,38 @@ function updateMonsters(dt) {
     }
     const monsterSpeed = flying ? POTION_MONSTER_SPEED
       : monsterInWater ? monster.userData.speed * 0.6 : monster.userData.speed;
-    if (dist > reach - 0.2) {
-      // Idzie w strone bohatera
-      monster.position.x += (toX / dist) * monsterSpeed * dt;
-      monster.position.z += (toZ / dist) * monsterSpeed * dt;
+    // Dokad idzie potwor: do bohatera albo do wiezyczki, jesli jest blizej
+    let goX = toX;
+    let goZ = toZ;
+    let goDist = dist;
+    let stopDist = reach - 0.2;
+    let pounding = false;
+    const turret = flying ? null : findTurretNear(monster.position, Math.min(dist, 10));
+    if (turret) {
+      goX = turret.x - monster.position.x;
+      goZ = turret.z - monster.position.z;
+      goDist = Math.hypot(goX, goZ);
+      stopDist = reach + 0.3;
+      if (goDist <= stopDist + 0.4) {
+        // Wali w wiezyczke. Duzy potwor niszczy ja w 20 sekund, 10 malych w 30 sekund.
+        pounding = true;
+        const big = monster.userData.baseScale > 1;
+        turret.hp -= dt / (big ? TURRET_BIG_TIME : TURRET_SMALL_COUNT * TURRET_SMALL_TIME);
+      }
+    }
+    if (goDist > stopDist) {
+      monster.position.x += (goX / goDist) * monsterSpeed * dt;
+      monster.position.z += (goZ / goDist) * monsterSpeed * dt;
       if (!flying) pushOutOfObstacles(monster.position, 0.5); // latajacy przelatuje nad wszystkim
       monster.userData.walkTime += dt * 8;
       mSwing = Math.sin(monster.userData.walkTime) * 0.6;
+    } else if (pounding) {
+      monster.userData.walkTime += dt * 14;
+      mSwing = Math.sin(monster.userData.walkTime) * 1.5; // macha rekami, kiedy wali
     }
-    monster.rotation.y = Math.atan2(toX, toZ);
-    parts.legL.rotation.x = flying ? 0.5 : mSwing;
-    parts.legR.rotation.x = flying ? 0.5 : -mSwing;
+    monster.rotation.y = Math.atan2(goX, goZ);
+    parts.legL.rotation.x = flying ? 0.5 : pounding ? 0 : mSwing;
+    parts.legR.rotation.x = flying ? 0.5 : pounding ? 0 : -mSwing;
     // Rece wyciagniete do przodu, jak u potwora
     parts.armL.rotation.x = -1.3 - mSwing * 0.3;
     parts.armR.rotation.x = -1.3 + mSwing * 0.3;
@@ -1267,6 +1422,7 @@ window.addEventListener('keydown', (e) => {
 
   keys.add(e.code);
   if (e.code === 'KeyY') drinkPotion(); // Y = wypij miksture
+  if (e.code === 'KeyP') placeTurret(); // P = postaw wiezyczke
   // T = wejdz do domku
   if (e.code === 'KeyT' && nearDoor) {
     if (nearDoor.target) goToWorld(nearDoor.target);
@@ -1429,6 +1585,7 @@ function update(dt) {
 
   updatePickups(dt);
   updateSpawners(dt);
+  updateTurrets(dt);
   updateMonsters(dt);
 
   // Czy stoimy przy domku albo przy skrzyni?
