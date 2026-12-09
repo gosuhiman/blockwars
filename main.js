@@ -133,16 +133,16 @@ const PUNCH_RANGE = 3;     // jak daleko siega cios
 const PUNCH_WAIT = 0.35;   // ile sekund miedzy ciosami
 
 const WORLD_INFO = {
-  wioska:   { title: 'Wioska',   sky: 0x87ceeb, ground: 0x4caf50, sign: 0xffffff, monsters: 18 },
-  pustynia: { title: 'Pustynia', sky: 0xffe0a3, ground: 0xe8c872, sign: 0xffc107, monsters: 10 },
-  morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 10 },
-  dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 10 },
+  wioska:   { title: 'Wioska',   sky: 0x87ceeb, ground: 0x4caf50, sign: 0xffffff, monsters: 5 },
+  pustynia: { title: 'Pustynia', sky: 0xffe0a3, ground: 0xe8c872, sign: 0xffc107, monsters: 5 },
+  morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 2 },
+  dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 5 },
   swiatynia: { title: 'Świątynia Śmierci', sky: 0x1a0b1f, ground: 0x3a3340, sign: 0x000000, monsters: 3 },
 };
 const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
 const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
-const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
+const MAX_MONSTERS = 10;   // limit: wiecej potworow naraz na mapie nie bedzie
 // Miecze: im wyzszy poziom, tym lepszy miecz
 const SWORDS = {
   // Miecz dzungli: z ziemi zabiera 3 serca, ale w podskoku az 10
@@ -151,11 +151,11 @@ const SWORDS = {
   diamond: { level: 2, damage: 5, blade: 0x40e0ff, glow: 0x0a6f8a, guard: 0x18a0c8, name: 'diamentowy miecz' },
   gem:     { level: 3, damage: 6, blade: 0x9e9e9e, glow: 0x222222, guard: 0x616161, name: 'szary miecz z klejnotami' },
 };
-const RAGGED_MONSTER_COUNT = 8;        // ile niebieskich potworow w podartym ubraniu zyje w morzu
+const RAGGED_MONSTER_COUNT = 3;        // ile niebieskich potworow w podartym ubraniu zyje w morzu
 const DRY_TIME = 2;                    // na ladzie taki potwor traci 1 serce co tyle sekund
 const RAGGED_MONSTER_COLOR = 0x1e88e5; // niebieski
 const RAGGED_CLOTHES_COLOR = 0x2e9d32; // zielone ubranie
-const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
+const POTION_MONSTER_COUNT = 2;       // ile potworow z mikstura jest w kazdym swiecie
 const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
 const FLY_TIME = 10;                   // ile sekund latasz po wypiciu mikstury
