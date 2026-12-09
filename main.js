@@ -773,6 +773,36 @@ function checkCacti() {
 }
 
 // ---------- Respawny, skrzynie i miecz ----------
+// ---------- Zadanie: pokonaj potwory, zeby dostac wielka tarcze ----------
+const QUEST_BIG = 5;        // ile duzych potworow trzeba pokonac
+const QUEST_SMALL = 20;     // ile malych potworow trzeba pokonac
+const QUEST_SHIELD = 60;    // na ile sekund dostajesz tarcze
+let bigKills = 0;
+let smallKills = 0;
+const questElement = document.getElementById('quest');
+
+function showQuest() {
+  questElement.textContent = 'Zadanie: duże potwory ' + Math.min(bigKills, QUEST_BIG) + '/' + QUEST_BIG
+    + ', małe potwory ' + Math.min(smallKills, QUEST_SMALL) + '/' + QUEST_SMALL;
+}
+showQuest();
+
+// Liczy pokonanego potwora. Zwraca true, jesli zadanie jest zrobione.
+function countKill(big) {
+  if (big) bigKills += 1;
+  else smallKills += 1;
+  let done = false;
+  if (bigKills >= QUEST_BIG && smallKills >= QUEST_SMALL) {
+    // Nagroda: tarcza na 60 sekund. Potem zadanie zaczyna sie od nowa.
+    bigKills = 0;
+    smallKills = 0;
+    shieldTimer = Math.max(shieldTimer, QUEST_SHIELD);
+    done = true;
+  }
+  showQuest();
+  return done;
+}
+
 let hasSword = false;
 let swordLevel = 0;   // 0 = brak, 1 = zloty, 2 = diamentowy
 let swordDamage = 0;  // ile serc zabiera Twoj miecz
@@ -964,6 +994,9 @@ function punch() {
       potions += 1;
       showPower();
       showMessage('Masz miksturę! Naciśnij Y, żeby ją wypić i latać.');
+    }
+    if (countKill(data.baseScale > 1)) {
+      showMessage('Zadanie zrobione! Tarcza ochronna na 60 sekund!');
     }
   } else if (targetDist > 0.001) {
     // Potwor odlatuje do tylu
