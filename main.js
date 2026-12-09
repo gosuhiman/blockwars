@@ -131,9 +131,14 @@ const WORLD_INFO = {
   pustynia: { title: 'Pustynia', sky: 0xffe0a3, ground: 0xe8c872, sign: 0xffc107, monsters: 10 },
   morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 10 },
   dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 10 },
+  swiatynia: { title: 'Świątynia Śmierci', sky: 0x1a0b1f, ground: 0x3a3340, sign: 0x000000, monsters: 3 },
 };
+const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
+const SPAWN_TIME = 8;      // co ile sekund z respawnu wychodzi potwor
+const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
+const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
 // Klawisze w domku: ktory klawisz przenosi do ktorego swiata
-const TRAVEL_KEYS = { KeyA: 'pustynia', KeyD: 'morze', KeyF: 'dzungla' };
+const TRAVEL_KEYS = { KeyA: 'pustynia', KeyD: 'morze', KeyF: 'dzungla', KeyG: 'swiatynia' };
 
 const WALL_COLORS = [0xf5deb3, 0xffe082, 0xffab91, 0xb3e5fc, 0xe1bee7, 0xffffff];
 const ROOF_COLORS = [0xb71c1c, 0x6d4c41, 0x37474f];
@@ -293,6 +298,65 @@ function addIsland(world, x, z, radius) {
   }
 }
 
+function addPillar(world, x, z) {
+  const height = rand(5, 8);
+  const pillar = makeBox(1.2, height, 1.2, 0x5a5560);
+  pillar.position.set(x, height / 2, z);
+  pillar.receiveShadow = true;
+  world.group.add(pillar);
+  const top = makeBox(1.6, 0.4, 1.6, 0x77717d);
+  top.position.set(x, height + 0.2, z);
+  world.group.add(top);
+  world.obstacles.push({ x, z, half: 0.6 });
+}
+
+// Respawn: czerwona brama, z ktorej wychodza potwory
+function addSpawner(world, x, z) {
+  const gate = new THREE.Group();
+  const base = makeBox(3.4, 0.2, 3.4, 0x1c1c1c);
+  base.position.y = 0.1;
+  base.receiveShadow = true;
+  gate.add(base);
+  for (const px of [-1.3, 1.3]) {
+    const post = makeBox(0.5, 3.6, 0.5, 0x1c1c1c);
+    post.position.set(px, 1.8, 0);
+    gate.add(post);
+  }
+  const beam = makeBox(3.6, 0.5, 0.6, 0x1c1c1c);
+  beam.position.y = 3.85;
+  gate.add(beam);
+  const glow = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 3.4, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.75 })
+  );
+  glow.position.y = 1.9;
+  gate.add(glow);
+  gate.position.set(x, 0, z);
+  world.group.add(gate);
+  world.spawners.push({ x, z, timer: rand(1, SPAWN_TIME), glow });
+}
+
+// Skrzynia z otwieranym wiekiem
+function addChest(world, x, z) {
+  const chest = new THREE.Group();
+  const base = makeBox(1.2, 0.6, 0.8, 0x8d5a2b);
+  base.position.y = 0.3;
+  chest.add(base);
+  const lock = makeBox(0.2, 0.25, 0.06, 0xffd500);
+  lock.position.set(0, 0.5, 0.42);
+  chest.add(lock);
+  const lid = new THREE.Group(); // wieko obraca sie z tylu skrzyni
+  lid.position.set(0, 0.6, -0.4);
+  const lidBox = makeBox(1.25, 0.25, 0.85, 0x6d4320);
+  lidBox.position.set(0, 0.125, 0.4);
+  lid.add(lidBox);
+  chest.add(lid);
+  chest.position.set(x, 0, z);
+  world.group.add(chest);
+  world.obstacles.push({ x, z, half: 0.6 });
+  world.chests.push({ x, z, lid, opened: false });
+}
+
 function makeMonster() {
   const m = new THREE.Group();
 
@@ -352,7 +416,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], spawners: [], chests: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -409,6 +473,20 @@ function buildWorld(name) {
     for (let i = 0; i < 60; i++) {
       const spot = findSpot(world, 3, 1);
       if (spot) addBush(world, spot.x, spot.z);
+    }
+  }
+
+  if (name === 'swiatynia') {
+    for (let i = 0; i < 40; i++) {
+      const spot = findSpot(world, 6, 4);
+      if (spot) addPillar(world, spot.x, spot.z);
+    }
+    for (let i = 0; i < SPAWNER_COUNT; i++) {
+      const spot = findSpot(world, 15, 7, 12);
+      if (spot) {
+        addSpawner(world, spot.x, spot.z);
+        addChest(world, spot.x + 3.4, spot.z); // skrzynia stoi obok respawnu
+      }
     }
   }
 
@@ -558,6 +636,68 @@ function checkCacti() {
   }
 }
 
+// ---------- Respawny, skrzynie i miecz ----------
+let hasSword = false;
+let messageText = '';  // napis na dole ekranu, np. "Masz miecz!"
+let messageTimer = 0;
+
+function showMessage(text) {
+  messageText = text;
+  messageTimer = 3;
+}
+
+// Miecz w prawej rece (widac go dopiero po otwarciu skrzyni)
+const sword = new THREE.Group();
+const blade = makeBox(0.1, 0.06, 1.3, 0xe0e6ee);
+blade.position.z = 0.8;
+const guard = makeBox(0.45, 0.1, 0.1, 0xffd500);
+guard.position.z = 0.15;
+const handle = makeBox(0.1, 0.1, 0.25, 0x5d4037);
+sword.add(blade, guard, handle);
+sword.position.set(0, -0.68, 0.05);
+sword.visible = false;
+armR.add(sword);
+
+// Z respawnow co jakis czas wychodza nowe potwory
+function updateSpawners(dt) {
+  for (const spawner of current.spawners) {
+    spawner.glow.material.opacity = 0.55 + Math.sin(performance.now() / 200) * 0.25;
+    spawner.timer -= dt;
+    if (spawner.timer > 0) continue;
+    spawner.timer = SPAWN_TIME;
+    if (current.monsters.length >= MAX_MONSTERS) continue;
+    const monster = makeMonster();
+    monster.position.set(spawner.x, 0, spawner.z);
+    monster.scale.setScalar(0.1); // wyrasta z bramy
+    current.group.add(monster);
+    current.monsters.push(monster);
+  }
+}
+
+// Szuka zamknietej skrzyni, przy ktorej stoi bohater
+function findNearChest() {
+  for (const chest of current.chests) {
+    if (!chest.opened && Math.hypot(player.position.x - chest.x, player.position.z - chest.z) < 2.8) {
+      return chest;
+    }
+  }
+  return null;
+}
+
+function openChest() {
+  const chest = findNearChest();
+  if (!chest) return;
+  chest.opened = true;
+  chest.lid.rotation.x = -1.9; // wieko sie otwiera
+  if (hasSword) {
+    showMessage('Ta skrzynia jest pusta. Masz już miecz!');
+  } else {
+    hasSword = true;
+    sword.visible = true;
+    showMessage('Masz miecz! Teraz cios zabiera potworowi 3 serca.');
+  }
+}
+
 let punchTimer = 0; // ile jeszcze trwa machniecie reka
 let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
 
@@ -584,7 +724,7 @@ function punch() {
   player.rotation.y = Math.atan2(toX, toZ); // odwraca sie do potwora
 
   const data = target.userData;
-  data.hp = Math.max(0, data.hp - PUNCH_DAMAGE);
+  data.hp = Math.max(0, data.hp - (hasSword ? SWORD_DAMAGE : PUNCH_DAMAGE));
   data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
   data.hitTimer = 0.15;
   if (data.hp === 0) {
@@ -622,6 +762,9 @@ function updateMonsters(dt) {
     if (monster.userData.hitTimer > 0) {
       monster.userData.hitTimer -= dt;
       monster.scale.setScalar(monster.userData.hitTimer > 0 ? 1.2 : 1);
+    } else if (monster.scale.x < 1) {
+      // Nowy potwor wyrasta z respawnu
+      monster.scale.setScalar(Math.min(1, monster.scale.x + dt * 2));
     }
 
     const toX = player.position.x - monster.position.x;
@@ -715,7 +858,9 @@ window.addEventListener('keydown', (e) => {
 // Prawy klawisz myszki = cios
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousedown', (e) => {
-  if (e.button === 2 && !gameOver && !menuOpen) punch();
+  if (gameOver || menuOpen) return;
+  if (e.button === 2) punch();
+  if (e.button === 0) openChest(); // lewy klawisz myszki = otworz skrzynie
 });
 
 window.addEventListener('keyup', (e) => {
@@ -783,7 +928,8 @@ function update(dt) {
   punchWait -= dt;
   if (punchTimer > 0) {
     punchTimer -= dt;
-    armR.rotation.x = -1.7;
+    // Z mieczem reka robi zamach z gory na dol
+    armR.rotation.x = hasSword ? -2.7 + (1 - Math.max(0, punchTimer) / 0.2) * 1.9 : -1.7;
   }
 
   // Nie spadamy z mapy
@@ -807,14 +953,20 @@ function update(dt) {
     onGround = true;
   }
 
+  updateSpawners(dt);
   updateMonsters(dt);
 
-  // Czy stoimy przy domku?
+  // Czy stoimy przy domku albo przy skrzyni?
   nearDoor = findNearDoor();
-  if (nearDoor) {
+  messageTimer -= dt;
+  if (messageTimer > 0) {
+    showHint(messageText);
+  } else if (nearDoor) {
     showHint(nearDoor.target
       ? 'Naciśnij T, żeby wrócić do świata: ' + WORLD_INFO[nearDoor.target].title
       : 'Naciśnij T, żeby wejść do domku');
+  } else if (findNearChest()) {
+    showHint('Naciśnij lewy klawisz myszki, żeby otworzyć skrzynię');
   } else {
     showHint('');
   }
