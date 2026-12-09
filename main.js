@@ -660,6 +660,9 @@ function showHint(text) {
 const MAX_HEARTS = 20;   // ile serc na poczatku
 const HIT_DAMAGE = 2;    // ile serc zabiera potwor
 const KILL_REWARD = 3;   // ile serc dostajesz za pokonanie potwora
+const CALM_TIME = 5;     // po ilu sekundach spokoju wracaja serca
+const CALM_REWARD = 2;   // ile serc wraca
+let calmTimer = 0;       // ile sekund nikt Cie nie zaatakowal
 const SAFE_TIME = 1.5;   // ile sekund po zlapaniu nic Ci nie grozi
 let hearts = MAX_HEARTS;
 let safeTimer = 0;
@@ -677,6 +680,7 @@ showHearts();
 
 function hitPlayer(damage = HIT_DAMAGE) {
   hearts = Math.max(0, hearts - damage);
+  calmTimer = 0; // koniec spokoju
   safeTimer = SAFE_TIME;
   // Bohater podskakuje, kiedy potwor go zlapie
   velocityY = 7;
@@ -1072,6 +1076,16 @@ function update(dt) {
     player.position.y = floorY;
     velocityY = 0;
     onGround = true;
+  }
+
+  // Spokoj: jesli przez 5 sekund nikt Cie nie zaatakuje, wracaja 2 serca
+  calmTimer += dt;
+  if (calmTimer >= CALM_TIME) {
+    calmTimer = 0;
+    if (hearts < MAX_HEARTS) {
+      hearts = Math.min(MAX_HEARTS, hearts + CALM_REWARD);
+      showHearts();
+    }
   }
 
   // Tarcza po otwarciu skrzyni
