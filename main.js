@@ -507,6 +507,7 @@ function showHint(text) {
 // ---------- Serca ----------
 const MAX_HEARTS = 20;   // ile serc na poczatku
 const HIT_DAMAGE = 2;    // ile serc zabiera potwor
+const KILL_REWARD = 3;   // ile serc dostajesz za pokonanie potwora
 const SAFE_TIME = 1.5;   // ile sekund po zlapaniu nic Ci nie grozi
 let hearts = MAX_HEARTS;
 let safeTimer = 0;
@@ -567,6 +568,9 @@ function punch() {
   data.hitTimer = 0.15;
   if (data.hp === 0) {
     data.dying = true; // potwor znika
+    // Nagroda za pokonanie potwora (nie wiecej niz pelne serca)
+    hearts = Math.min(MAX_HEARTS, hearts + KILL_REWARD);
+    showHearts();
   } else if (targetDist > 0.001) {
     // Potwor odlatuje do tylu
     target.position.x += (toX / targetDist) * 2.5;
