@@ -144,6 +144,11 @@ const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
 const MAX_MONSTERS = 25;   // wiecej potworow naraz nie bedzie (zeby gra nie zwalniala)
 const SWORD_DAMAGE = 3;    // ile serc zabiera miecz
+const POTION_MONSTER_COUNT = 4;       // ile potworow z mikstura jest w kazdym swiecie
+const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
+const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
+const FLY_TIME = 10;                   // ile sekund latasz po wypiciu mikstury
+const FLY_MAX_HEIGHT = 14;             // jak wysoko mozna wleciec
 const SUPER_JUMPS = 2;     // ile super skokow daje skrzynia
 const SUPER_JUMP = 17;     // jak mocny jest super skok (zwykly to 8)
 const SHIELD_TIME = 10;    // ile sekund po otwarciu skrzyni potwory nie moga atakowac
@@ -400,9 +405,9 @@ function makeSword() {
 }
 
 // Robi potwora. big = true robi wielkiego, groznego potwora.
-function makeMonster(big = false) {
+function makeMonster(big = false, potion = false) {
   const m = new THREE.Group();
-  const color = big ? BIG_MONSTER_COLOR : MONSTER_BLACK;
+  const color = big ? BIG_MONSTER_COLOR : potion ? POTION_MONSTER_COLOR : MONSTER_BLACK;
   const maxHp = big ? BIG_MONSTER_HEARTS : MONSTER_HEARTS;
 
   const body = makeBox(0.8, 0.9, 0.45, color);
@@ -438,6 +443,22 @@ function makeMonster(big = false) {
   };
   m.add(parts.armL, parts.armR, parts.legL, parts.legR);
   m.userData.parts = parts;
+
+  m.userData.potion = potion;
+  m.userData.flying = false;
+  if (potion) {
+    // Potwor z mikstura trzyma zielona buteleczke w lewej rece
+    const bottle = new THREE.Group();
+    const glass = makeBox(0.28, 0.36, 0.28, 0x00e676);
+    const neck = makeBox(0.12, 0.16, 0.12, 0xb9f6ca);
+    neck.position.y = 0.26;
+    const cork = makeBox(0.14, 0.08, 0.14, 0x8d6e63);
+    cork.position.y = 0.38;
+    bottle.add(glass, neck, cork);
+    bottle.position.set(0, -1.0, 0.2);
+    bottle.rotation.x = 1.3; // zeby stala prosto, kiedy reka jest wyciagnieta
+    parts.armL.add(bottle);
+  }
 
   if (big) {
     // Wielki potwor trzyma miecz w prawej rece
@@ -565,8 +586,11 @@ function buildWorld(name) {
     world.pickups.push({ mesh, hiddenTimer: 0 });
   }
 
-  for (let i = 0; i < info.monsters + BIG_MONSTER_COUNT; i++) {
-    const monster = makeMonster(i >= info.monsters); // ostatnie 3 sa wielkie
+  const monsterCount = info.monsters + BIG_MONSTER_COUNT + POTION_MONSTER_COUNT;
+  for (let i = 0; i < monsterCount; i++) {
+    const big = i >= info.monsters && i < info.monsters + BIG_MONSTER_COUNT; // 3 wielkie
+    const potion = i >= info.monsters + BIG_MONSTER_COUNT;                   // 4 z mikstura
+    const monster = makeMonster(big, potion);
     placeMonsterFarFrom(monster, 0, 0);
     world.group.add(monster);
     world.monsters.push(monster);
@@ -720,12 +744,27 @@ let hasSword = false;
 let superJumps = 0;     // ile super skokow zostalo
 let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
 let spaceHeld = false;
+let potions = 0;        // ile mikstur masz
+let flyTimer = 0;       // ile sekund jeszcze latasz
+let flyShown = 0;
+
+// Wypij miksture i lataj
+function drinkPotion() {
+  if (potions <= 0 || flyTimer > 0) return;
+  potions -= 1;
+  flyTimer = FLY_TIME;
+  velocityY = 0;
+  showMessage('Latasz! Trzymaj Spację, żeby lecieć w górę.');
+  showPower();
+}
 const powerElement = document.getElementById('power');
 
 function showPower() {
   const parts = [];
   if (superJumps > 0) parts.push('🚀 Super skok: ' + superJumps);
   if (doubleHit) parts.push('💥 Cios x2');
+  if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
+  if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
   powerElement.textContent = parts.join('   ');
 }
 let shieldTimer = 0; // ile sekund jeszcze dziala tarcza
@@ -851,7 +890,8 @@ function punch() {
   for (const monster of current.monsters) {
     if (monster.userData.dying) continue;
     const dist = Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z);
-    if (dist < targetDist) {
+    const tooHigh = Math.abs(monster.position.y - player.position.y) > 3; // za wysoko albo za nisko
+    if (dist < targetDist && !tooHigh) {
       target = monster;
       targetDist = dist;
     }
@@ -877,11 +917,17 @@ function punch() {
     // Nagroda za pokonanie potwora (nie wiecej niz pelne serca)
     hearts = Math.min(MAX_HEARTS, hearts + KILL_REWARD);
     showHearts();
+    if (data.potion) {
+      // Potwor mial miksture: teraz jest Twoja
+      potions += 1;
+      showPower();
+      showMessage('Masz miksturę! Naciśnij Y, żeby ją wypić i latać.');
+    }
   } else if (targetDist > 0.001) {
     // Potwor odlatuje do tylu
     target.position.x += (toX / targetDist) * 2.5;
     target.position.z += (toZ / targetDist) * 2.5;
-    pushOutOfObstacles(target.position, 0.5);
+    if (!data.flying) pushOutOfObstacles(target.position, 0.5);
   }
 }
 
@@ -918,13 +964,14 @@ function updateMonsters(dt) {
 
     // Potwor zlapal bohatera (mozna go przeskoczyc!)
     const reach = 0.9 + 0.5 * monster.userData.baseScale; // wielki potwor siega dalej
-    if (dist < reach && player.position.y < 2.2 * monster.userData.baseScale && safeTimer <= 0 && shieldTimer <= 0 && !gameOver) {
+    const heightGap = Math.abs(player.position.y - monster.position.y);
+    if (dist < reach && heightGap < 2.2 * monster.userData.baseScale && safeTimer <= 0 && shieldTimer <= 0 && !gameOver) {
       hitPlayer(monster.userData.damage);
       // Potwor odskakuje do tylu
       const away = dist > 0.001 ? 4 / dist : 0;
       monster.position.x -= toX * away;
       monster.position.z -= toZ * away;
-      pushOutOfObstacles(monster.position, 0.5);
+      if (!monster.userData.flying) pushOutOfObstacles(monster.position, 0.5);
       continue;
     }
 
@@ -932,19 +979,29 @@ function updateMonsters(dt) {
     let mSwing = 0;
     // W wodzie potwor sie zanurza i jest wolniejszy
     const monsterInWater = isInWater(monster.position);
-    monster.position.y = monsterInWater ? WATER_DEPTH * monster.userData.baseScale : 0;
-    const monsterSpeed = monsterInWater ? monster.userData.speed * 0.6 : monster.userData.speed;
+    // Potwor z mikstura wypija ja, kiedy Cie zobaczy, i zaczyna latac
+    if (monster.userData.potion && !monster.userData.flying && dist < 22) monster.userData.flying = true;
+    const flying = monster.userData.flying;
+    if (flying) {
+      // Leci na wysokosci bohatera (ale nie nizej niz troche nad ziemia)
+      const targetY = Math.max(1.2, player.position.y) + Math.sin(monster.userData.walkTime * 0.5) * 0.2;
+      monster.position.y += THREE.MathUtils.clamp(targetY - monster.position.y, -4 * dt, 4 * dt);
+    } else {
+      monster.position.y = monsterInWater ? WATER_DEPTH * monster.userData.baseScale : 0;
+    }
+    const monsterSpeed = flying ? POTION_MONSTER_SPEED
+      : monsterInWater ? monster.userData.speed * 0.6 : monster.userData.speed;
     if (dist > reach - 0.2) {
       // Idzie w strone bohatera
       monster.position.x += (toX / dist) * monsterSpeed * dt;
       monster.position.z += (toZ / dist) * monsterSpeed * dt;
-      pushOutOfObstacles(monster.position, 0.5);
+      if (!flying) pushOutOfObstacles(monster.position, 0.5); // latajacy przelatuje nad wszystkim
       monster.userData.walkTime += dt * 8;
       mSwing = Math.sin(monster.userData.walkTime) * 0.6;
     }
     monster.rotation.y = Math.atan2(toX, toZ);
-    parts.legL.rotation.x = mSwing;
-    parts.legR.rotation.x = -mSwing;
+    parts.legL.rotation.x = flying ? 0.5 : mSwing;
+    parts.legR.rotation.x = flying ? 0.5 : -mSwing;
     // Rece wyciagniete do przodu, jak u potwora
     parts.armL.rotation.x = -1.3 - mSwing * 0.3;
     parts.armR.rotation.x = -1.3 + mSwing * 0.3;
@@ -995,6 +1052,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   keys.add(e.code);
+  if (e.code === 'KeyY') drinkPotion(); // Y = wypij miksture
   // T = wejdz do domku
   if (e.code === 'KeyT' && nearDoor) {
     if (nearDoor.target) goToWorld(nearDoor.target);
@@ -1037,7 +1095,8 @@ function update(dt) {
   if (keys.has('ArrowUp') || keys.has('KeyW')) dz -= 1;
   if (keys.has('ArrowDown') || keys.has('KeyS')) dz += 1;
 
-  const swimming = isInWater(player.position);
+  const flyingNow = flyTimer > 0;
+  const swimming = isInWater(player.position) && !flyingNow;
   const moving = dx !== 0 || dz !== 0;
   const fast = fastKey !== null && keys.has(fastKey);
 
@@ -1082,13 +1141,29 @@ function update(dt) {
   const limit = GROUND_SIZE / 2 - 0.5;
   player.position.x = THREE.MathUtils.clamp(player.position.x, -limit, limit);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -limit, limit);
-  pushOutOfObstacles(player.position, 0.4);
-  checkCacti();
+  if (player.position.y < 9) pushOutOfObstacles(player.position, 0.4); // wysoko w gorze przelatujesz nad wszystkim
+  if (player.position.y < 2) checkCacti();
 
   // Skok
   const floorY = swimming ? WATER_DEPTH : 0; // w wodzie postac sie zanurza
   const spaceDown = keys.has('Space');
-  if (spaceDown && onGround) {
+  if (flyingNow) {
+    // Latanie: Spacja = w gore, bez Spacji powoli opadasz
+    flyTimer -= dt;
+    velocityY = 0;
+    onGround = false;
+    player.position.y = THREE.MathUtils.clamp(player.position.y + (spaceDown ? 6 : -1.5) * dt, 0, FLY_MAX_HEIGHT);
+    armL.rotation.z = -1.3; // rece na boki jak skrzydla
+    armR.rotation.z = 1.3;
+    if (Math.ceil(flyTimer) !== flyShown) {
+      flyShown = Math.ceil(flyTimer);
+      showPower();
+    }
+  } else {
+    armL.rotation.z = 0;
+    armR.rotation.z = 0;
+  }
+  if (!flyingNow && spaceDown && onGround) {
     if (superJumps > 0 && !spaceHeld) {
       // Super skok az do sufitu! Po nim nastepny cios jest podwojny.
       velocityY = SUPER_JUMP;
@@ -1101,9 +1176,11 @@ function update(dt) {
     onGround = false;
   }
   spaceHeld = spaceDown;
-  velocityY -= GRAVITY * dt;
-  player.position.y += velocityY * dt;
-  if (player.position.y <= floorY) {
+  if (!flyingNow) {
+    velocityY -= GRAVITY * dt;
+    player.position.y += velocityY * dt;
+  }
+  if (!flyingNow && player.position.y <= floorY) {
     player.position.y = floorY;
     velocityY = 0;
     onGround = true;
