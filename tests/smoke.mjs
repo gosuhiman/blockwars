@@ -70,7 +70,7 @@ const add = (monster, x, z) => {
   return monster;
 };
 const beside = (monster, distance) => monster.position.set(g.player.position.x + distance, 0, g.player.position.z);
-const kill = (big, potion, ragged) => g.damageMonster(g.makeMonster(big, potion, ragged), 99, 0, 0, 0);
+const kill = (big, potion, ragged, bomber) => g.damageMonster(g.makeMonster(big, potion, ragged, bomber), 99, 0, 0, 0);
 
 // ---------- Worlds and monster limits ----------
 for (const [name, total] of [['wioska', 11], ['pustynia', 11], ['morze', 11], ['dzungla', 11], ['swiatynia', 9]]) {
@@ -317,6 +317,22 @@ check('and to the same place', Math.hypot(g.player.position.x - spot.x, g.player
 check('and has full hearts again', g.hearts === 20, String(g.hearts));
 step(1);
 check('the game goes on after a defeat', g.player.position.y >= 0 && g.hearts === 20);
+
+// ---------- Hunt: enough monsters of one kind give a reward ----------
+const huntCount = name => Number(elements.hunt.textContent.match(new RegExp(name + ' (\\d+)/'))[1]);
+g.hitPlayer(15);
+kill(true);
+kill(true); // at most 2 big monsters are needed, whatever was counted before
+check('hunt: 2 big monsters give all hearts back', g.hearts === 20, String(g.hearts));
+before = huntCount('bombowe');
+kill(false, false, false, true);
+check('hunt: a bomb monster is counted on its own', huntCount('bombowe') === (before + 1) % 20, elements.hunt.textContent);
+before = huntCount('magiczne');
+kill(false, true);
+check('hunt: a magic monster is counted on its own', huntCount('magiczne') === (before + 1) % 20, elements.hunt.textContent);
+before = huntCount('małe');
+kill(false);
+check('hunt: a small monster is counted on its own', huntCount('małe') === (before + 1) % 40, elements.hunt.textContent);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);

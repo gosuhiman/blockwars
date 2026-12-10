@@ -949,6 +949,34 @@ function countKill(big) {
   return done;
 }
 
+// ---------- Lowy: pokonaj duzo potworow jednego rodzaju, zeby dostac nagrode ----------
+// Wystarczy jeden rodzaj: 2 duze ALBO 40 malych ALBO 20 magicznych ALBO 20 bombowych
+const HUNT_GOALS = { big: 2, small: 40, magic: 20, bomber: 20 };
+const HUNT_NAMES = { big: 'duże', small: 'małe', magic: 'magiczne', bomber: 'bombowe' };
+const huntKills = { big: 0, small: 0, magic: 0, bomber: 0 };
+const huntElement = document.getElementById('hunt');
+
+function showHunt() {
+  huntElement.textContent = 'Łowy: ' + Object.keys(HUNT_GOALS)
+    .map(kind => HUNT_NAMES[kind] + ' ' + huntKills[kind] + '/' + HUNT_GOALS[kind]).join(' albo ');
+}
+showHunt();
+
+// Liczy pokonanego potwora. Zwraca true, jesli jest nagroda.
+function countHunt(kind) {
+  huntKills[kind] += 1;
+  let done = false;
+  if (huntKills[kind] >= HUNT_GOALS[kind]) {
+    huntKills[kind] = 0; // ten rodzaj liczy sie od nowa
+    // Nagroda (na razie): wszystkie serca wracaja
+    hearts = MAX_HEARTS;
+    showHearts();
+    done = true;
+  }
+  showHunt();
+  return done;
+}
+
 // ---------- Respawny, skrzynie, miecze i mikstura ----------
 let hasSword = false;
 let swordLevel = 0;   // 0 = brak, 1 = zloty, 2 = diamentowy
@@ -1257,6 +1285,10 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
     }
     if (countKill(data.baseScale > 1)) {
       showMessage('Zadanie zrobione! Tarcza ochronna na 60 sekund!');
+    }
+    const huntKind = data.baseScale > 1 ? 'big' : data.potion ? 'magic' : data.bomber ? 'bomber' : 'small';
+    if (countHunt(huntKind)) {
+      showMessage('Łowy udane! Nagroda: wszystkie serca wracają!');
     }
     return;
   }
