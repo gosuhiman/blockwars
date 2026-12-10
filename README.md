@@ -43,7 +43,7 @@ Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarci
 
 ## Potwory
 
-Na jednej mapie jest najwyżej 10 potworów.
+Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy pokonasz wszystkie potwory w jednym świecie, nie pojawi się tam już żaden nowy, a portale gasną.
 
 | Potwór | Serca | Zabiera | Co umie |
 | --- | --- | --- | --- |

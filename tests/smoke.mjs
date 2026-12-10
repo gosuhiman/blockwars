@@ -288,6 +288,17 @@ check('portal: a monster every 20 s and a big one every minute', small === 3 && 
 for (let i = 0; i < 600 / 0.05; i++) g.updateSpawners(0.05);
 check('portals stop at the limit of 10 monsters', g.current.monsters.length === 10, String(g.current.monsters.length));
 
+// ---------- A cleared world stays empty ----------
+g.current.monsters.length = 0;
+monster = add(g.makeMonster(), 30, 30);
+g.damageMonster(monster, 99, 0, 0, 0);
+for (let i = 0; i < 20; i++) g.updateMonsters(0.05);
+check('defeating the last monster clears the world', g.current.cleared === true && g.current.monsters.length === 0);
+for (let i = 0; i < 120 / 0.05; i++) g.updateSpawners(0.05);
+check('portals in a cleared world make no new monsters', g.current.monsters.length === 0, String(g.current.monsters.length));
+g.goToWorld('wioska');
+check('other worlds are not cleared', g.current.cleared === false);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);
 process.exit(failed === 0 ? 0 : 1);

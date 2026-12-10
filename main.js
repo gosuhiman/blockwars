@@ -617,7 +617,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], cleared: false, lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -1009,6 +1009,7 @@ armR.add(sword);
 
 // Z respawnow co jakis czas wychodza nowe potwory
 function updateSpawners(dt) {
+  if (current.cleared) return; // swiat bez potworow: portale juz nie dzialaja
   for (const spawner of current.spawners) {
     spawner.glow.material.opacity = 0.55 + Math.sin(performance.now() / 200) * 0.25;
     spawner.timer -= dt;
@@ -1404,7 +1405,14 @@ function updateMonsters(dt) {
       monster.rotation.y += dt * 15;
     }
   }
+  const monstersBefore = current.monsters.length;
   current.monsters = current.monsters.filter(m => !m.userData.gone);
+  // Ostatni potwor pokonany: w tym swiecie nie pojawi sie juz zaden nowy
+  if (current.monsters.length === 0 && monstersBefore > 0 && !current.cleared) {
+    current.cleared = true;
+    for (const spawner of current.spawners) spawner.glow.visible = false; // portale gasna
+    showMessage('Wszystkie potwory pokonane! W tym świecie nie będzie już żadnych potworów.');
+  }
 
   for (const monster of current.monsters) {
     if (monster.userData.dying) continue;
