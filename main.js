@@ -1233,7 +1233,7 @@ let jumpDamage = 0;   // ile serc zabiera cios w podskoku (miecz dzungli)
 let superJumps = 0;     // ile super skokow zostalo
 let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
 let spaceHeld = false;
-let untouchable = true; // true = zaden potwor nie moze Cie bic (klawisz N przelacza)
+let untouchable = false; // true = zaden potwor nie moze Cie bic (klawisz I wlacza i wylacza)
 let hasKey = false;     // czy masz klucz do bossa
 let potions = 0;        // ile mikstur masz
 let flyTimer = 0;       // ile sekund jeszcze latasz
@@ -1255,7 +1255,7 @@ function showPower() {
   if (superJumps > 0) parts.push('🚀 Super skok: ' + superJumps);
   if (doubleHit) parts.push('💥 Cios x2');
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
-  parts.push(untouchable ? '😎 Potwory nie mogą Cię bić (N = wyłącz)' : '⚔️ Potwory mogą Cię bić (N = wyłącz to)');
+  if (untouchable) parts.push('😎 Potwory nie mogą Cię bić (I = wyłącz)');
   if (hasKey) parts.push('🔑 Klucz do bossa');
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
@@ -2043,8 +2043,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyY') drinkPotion(); // Y = wypij miksture
   if (e.code === 'KeyP') placeTurret(); // P = postaw wiezyczke
   if (e.code === 'KeyO') placeTurret(true); // O = postaw lepsza wiezyczke
-  if (e.code === 'KeyN') {
-    // N = wlacz albo wylacz to, ze potwory nie moga Cie bic
+  if (e.code === 'KeyI') {
+    // I = wlacz albo wylacz to, ze potwory nie moga Cie bic
     untouchable = !untouchable;
     showPower();
     showMessage(untouchable ? 'Teraz żaden potwór nie może Cię bić.' : 'Uwaga! Potwory znowu mogą Cię bić.');

@@ -80,14 +80,16 @@ const add = (monster, x, z) => {
 const beside = (monster, distance) => monster.position.set(g.player.position.x + distance, 0, g.player.position.z);
 const kill = (big, potion, ragged, bomber) => g.damageMonster(g.makeMonster(big, potion, ragged, bomber), 99, 0, 0, 0);
 
-// ---------- No monster can hit the hero (N switches it) ----------
+// ---------- After pressing I no monster can hit the hero ----------
+check('at the start monsters can hit the hero', !/nie mogą Cię bić/.test(elements.power.textContent));
+press('KeyI');
 const touching = add(g.makeMonster(true), g.player.position.x + 1, g.player.position.z);
 step(1);
-check('at the start no monster can hit the hero', g.hearts === 20 && /nie mogą Cię bić/.test(elements.power.textContent), String(g.hearts));
+check('after I no monster can hit the hero', g.hearts === 20 && /nie mogą Cię bić/.test(elements.power.textContent), String(g.hearts));
 g.current.group.remove(touching);
 g.current.monsters.splice(g.current.monsters.indexOf(touching), 1);
-press('KeyN'); // every check below needs monsters that can hit
-check('N lets monsters hit again', /Potwory mogą Cię bić/.test(elements.power.textContent), elements.power.textContent);
+press('KeyI'); // every check below needs monsters that can hit
+check('pressing I again lets monsters hit', !/nie mogą Cię bić/.test(elements.power.textContent));
 
 // ---------- Worlds and monster limits ----------
 for (const [name, total] of [['wioska', 11], ['pustynia', 11], ['morze', 11], ['dzungla', 11], ['swiatynia', 9]]) {
