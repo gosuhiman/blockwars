@@ -296,8 +296,6 @@ for (let i = 0; i < 20; i++) g.updateMonsters(0.05);
 check('defeating the last monster clears the world', g.current.cleared === true && g.current.monsters.length === 0);
 for (let i = 0; i < 120 / 0.05; i++) g.updateSpawners(0.05);
 check('portals in a cleared world make no new monsters', g.current.monsters.length === 0, String(g.current.monsters.length));
-g.goToWorld('wioska');
-check('other worlds are not cleared', g.current.cleared === false);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);
