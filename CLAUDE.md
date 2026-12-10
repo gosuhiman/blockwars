@@ -31,25 +31,49 @@ The Claude Code language setting tells you who is at the keyboard: Polish while 
 ## Project layout
 
 - `index.html`: the page, the on-screen text (HUD, house menu) and CSS.
-- `main.js`: the whole game, one ES module. Comments and on-screen text are Polish, written simply so the designer can read them.
+- `src/`: the game, as ES modules with no build step. `src/main.js` is the entry point. Comments and on-screen text are Polish, written simply so the designer can read them.
 - `vendor/three.module.js`: three.js 0.170.0, vendored. Loaded through the import map in `index.html`.
 - `server.js`: a dependency-free static server for local preview, bound to 127.0.0.1:8080.
 - `tests/smoke.mjs`: rule checks that run in Node without a browser.
 - `.github/workflows/pages.yml`: deploys to GitHub Pages. See `docs/DEPLOYMENT.md`.
 - `README.md`: player-facing description in Polish. Update it when rules or controls change.
 
-## How main.js is organised
+## How the code is organised
 
-Sections are marked with `// ---------- Name ----------` comments, in this order: scene and light, helpers (`makeBox`, `makeLimb`), the hero, worlds (constants, builders and `makeMonster`), swimming, hearts, cacti, the quest, chests with swords and potions, sounds, punching and damage, turrets, monster movement and attack, the house menu, keyboard and mouse, and the `update(dt)` loop.
+`src/main.js` only wires the modules together and runs the `update(dt)` loop. Each module owns one thing and keeps its tuning numbers as named constants at the top (for example `TURRET_LIFE` in `turrets.js`, `HUNT_GOALS` in `rewards.js`). Change those rather than numbers inside functions.
 
-- **Tuning numbers** are named constants near the top of their section (for example `MAX_MONSTERS`, `SWORDS`, `TURRET_KILLS`). Change those rather than numbers inside functions.
-- **Worlds** are described in `WORLD_INFO` and built once by `buildWorld(name)`, then cached in `worlds`. A world object holds its own `group`, `obstacles`, `doors`, `monsters`, `chests`, `pickups`, `turrets` and so on. `goToWorld(name)` swaps the active one into the scene.
+| Module | What it owns |
+| --- | --- |
+| `engine.js` | scene, camera, renderer, light. No game rules. |
+| `state.js` | `game`: every value that changes during play (hearts, timers, inventory, `game.current` world, `game.worlds` cache). Other modules read and write it; do not add module-level `let` state that another module needs. |
+| `events.js` | `on` / `emit`. Events: `monsterDefeated`, `worldCleared`, `heroDefeated`. |
+| `hud.js` | the only module that touches the DOM text from `index.html`. |
+| `hero.js`, `health.js`, `keys.js` | hero model, movement, punching; hearts and `canBeHurt()`; pressed keys. |
+| `monsters/types.js` | `MONSTER_TYPES`: one data entry per monster (stats, look, optional abilities). |
+| `monsters/monsters.js`, `monsters/damage.js` | `makeMonster(typeName)`, `updateMonsters`; `damageMonster`, the single path for all damage to monsters. |
+| `worlds/*.js`, `worlds/index.js` | one file per world (colours, monster roster, `build(world)`), and the `WORLDS` registry. |
+| `world.js`, `ground.js`, `props.js` | building and switching worlds, monster respawn; map size, obstacles, water; scenery builders (`addHouse`, `addRock`, ...). |
+| `turrets.js`, `chests.js`, `pickups.js`, `spawners.js`, `projectiles.js`, `guide.js` | one mechanic each, including its own prop builder. |
+| `rewards.js` | everything a defeated monster gives, as `monsterDefeated` listeners. |
+| `rewind.js` | going back 3 minutes after a defeat (`heroDefeated` listener). |
+| `input.js`, `menu.js` | key bindings (`KEY_ACTIONS`) and the house menu, which is generated from `WORLDS`. |
+
+Conventions that keep it growing smoothly:
+
+- **A world object** holds its own `group`, `obstacles`, `doors`, `monsters`, `chests`, `pickups`, `turrets`, `bombs` and so on. It is built once and cached. `goToWorld(name)` swaps the active one into the scene.
 - **Collisions** are axis-aligned boxes in `world.obstacles` (`half`, or `hx`/`hz` for rectangles), resolved by `pushOutOfObstacles`.
-- **Monsters** all come from `makeMonster(big, potion, ragged, bomber)` (the boss has its own `makeBoss`); behaviour is in `updateMonsters`. All damage to monsters goes through `damageMonster`, which also hands out rewards.
-- **Chests** carry a `reward` key into `SWORDS`. Sword levels only go up; the jungle sword's jump damage is kept separately.
+- **Monster differences are data, not `if` chains.** Behaviour code reads `type.kind`, `type.flies`, `type.attack` and so on. If a new monster needs something no field covers, add a field and handle it generically in `updateMonsters`.
+- **World differences are data too** (`water`, `monstersReturn`, `turretsExpire`, `arrivalMessage`). Do not test `world.name` in shared code.
+- **Imports point downwards**: mechanics import `hero`, `health`, `state`; nothing imports `main.js` or `input.js`. Where two modules would need each other, use an event.
+- **File names are lowercase.** GitHub Pages is case-sensitive and Windows is not, so a wrong-case import works locally and breaks the live site.
 - **Models** are built from boxes in code and sounds are generated with Web Audio. There are no asset files.
 
-To add a world: add it to `WORLD_INFO`, add its content in `buildWorld`, add a key to `TRAVEL_KEYS` and a line to the menu in `index.html`.
+Recipes:
+
+- **New monster:** add an entry to `MONSTER_TYPES` and put it in a world's `monsters` roster. A new look is a `dress` function; a new ranged attack is an `attack: { range, wait, fire }` with `fire` in `projectiles.js`.
+- **New world:** copy a file in `src/worlds/`, register it in `worlds/index.js`. With a `travelKey` it appears in the house menu by itself.
+- **New reward or quest:** add an `on('monsterDefeated', ...)` listener in `rewards.js`.
+- **New key:** add it to `KEY_ACTIONS` in `input.js`, to the help line in `index.html` and to the README.
 
 ## Running
 
@@ -65,9 +89,9 @@ Then open http://localhost:8080. The game cannot be opened straight from disk, b
 node tests/smoke.mjs
 ```
 
-This runs `main.js` in Node with a stubbed renderer, window and document, and checks the rules and numbers (damage, rewards, timers, limits, teleports). Run it after every change and extend it when a new rule is added. It exits with code 1 if a check fails.
+This imports the game's modules in Node with a stubbed renderer, window and document (`tests/three-stub.mjs` stands in for the bare `three` import), and checks the rules and numbers (damage, rewards, timers, limits, teleports). Run it after every change and extend it when a new rule is added. It exits with code 1 if a check fails, and the deploy workflow runs it before publishing. When chaining it before a commit or push, use its exit code directly; piping it through `tail` or `grep` hides a failure.
 
-The test cannot see or hear anything. Unless you have looked at the page in a browser yourself, tell the user that the visuals and sounds are unverified. In the first sessions the Chrome extension was not connected, so nothing was ever checked visually by Claude.
+The test cannot see or hear anything. Unless you have looked at the page in a browser yourself, tell the user that the visuals and sounds are unverified. The Chrome extension has not been connected in any session so far. A fallback that needs no install is headless Edge, which can dump the DOM or take a screenshot of the local server (`msedge --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --screenshot=out.png http://127.0.0.1:8080/`); it shows the first frame only, so anything that needs input is still unverified.
 
 ## Committing
 

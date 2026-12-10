@@ -6,7 +6,7 @@ The game is published at **https://jurek.win/** by GitHub Pages. Every push to `
 
 `.github/workflows/pages.yml` runs on every push to `main`, and can also be started by hand from the Actions tab.
 
-1. **build** copies `index.html`, `main.js` and `vendor/` into `_site` and uploads that as the Pages artifact. Nothing else in the repository is published.
+1. **build** runs `node tests/smoke.mjs` (a failing check stops the release), then copies `index.html`, `src/` and `vendor/` into `_site` and uploads that as the Pages artifact. Nothing else in the repository is published.
 2. **deploy** publishes the artifact with `actions/deploy-pages`.
 
 The two steps are separate jobs on purpose. In a single job the deploy step once failed with "No artifacts named github-pages were found", because the artifact it had just uploaded was not visible yet. If that error ever returns, re-run the workflow.
@@ -51,7 +51,7 @@ The HTTPS certificate is issued and renewed by GitHub. After a domain or certifi
 
 ```
 gh api repos/gosuhiman/blockwars/pages --jq '{cname, https_enforced, protected_domain_state, cert: .https_certificate.state}'
-curl -s https://jurek.win/main.js | cmp - main.js
+curl -s https://jurek.win/src/main.js | cmp - src/main.js
 ```
 
-The first command should report `jurek.win`, `true`, `verified` and `approved`. The second prints nothing when the published game matches the local file.
+The first command should report `jurek.win`, `true`, `verified` and `approved`. The second prints nothing when the published entry file matches the local one. Repeat it for another file under `src/` if you want to check a specific change.

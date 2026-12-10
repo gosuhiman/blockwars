@@ -19,11 +19,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # A failing rule check stops the release.
+      - name: Run the smoke test
+        run: node tests/smoke.mjs
+
       # Publish only the files the game needs (no server.js, README or repo metadata).
       - name: Collect game files
         run: |
           mkdir _site
-          cp index.html main.js _site/
+          cp index.html _site/
+          cp -r src _site/src
           cp -r vendor _site/vendor
 
       - uses: actions/configure-pages@v6

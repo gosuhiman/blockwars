@@ -82,7 +82,7 @@ Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżung
 ## Technikalia
 
 - `index.html`: strona i napisy na ekranie.
-- `main.js`: cała gra.
+- `src/`: cała gra, podzielona na pliki. `src/main.js` to start i główna pętla, `src/worlds/` to światy, a `src/monsters/` to potwory.
 - `server.js`: mały serwer do podglądu, bez zależności.
 - `tests/smoke.mjs`: test zasad gry bez przeglądarki, uruchamiany przez `node tests/smoke.mjs`.
 - `.github/workflows/pages.yml`: publikacja na GitHub Pages po każdym wypchnięciu na `main`. Szczegóły są w [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
