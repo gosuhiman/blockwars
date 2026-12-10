@@ -40,7 +40,7 @@ globalThis.__game = {
   goToWorld, update, updateMonsters, updateSpawners, makeMonster, damageMonster, hitPlayer, player, keys,
   get current() { return current; }, get hearts() { return hearts; }, get menuOpen() { return menuOpen; },
   get shieldTimer() { return shieldTimer; }, get flyTimer() { return flyTimer; }, get potions() { return potions; },
-  get hasKey() { return hasKey; },
+  get hasKey() { return hasKey; }, guideArrows,
   get swordDamage() { return swordDamage; }, get jumpDamage() { return jumpDamage; },
 };`;
 const source = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
@@ -396,13 +396,19 @@ g.player.position.set(barred.x, 0, barred.z + 3);
 step(0.1);
 press('KeyT');
 check('the barred house stays closed without the key', g.current.name === 'dzungla' && g.hasKey === false);
+const towards = target => g.guideArrows.every(a => a.visible
+  && Math.hypot(a.position.x - target.x, a.position.z - target.z) < Math.hypot(g.player.position.x - target.x, g.player.position.z - target.z));
+check('floor arrows point from the hero to the key', towards(g.current.key));
 g.player.position.set(g.current.key.x, 0, g.current.key.z);
 step(0.1);
 check('walking onto the key picks it up', g.hasKey === true && g.current.key.taken === true);
+check('with the key the floor arrows point to the barred house', towards(barred));
 g.player.position.set(barred.x, 0, barred.z + 3);
 step(0.1);
 press('KeyT');
 check('with the key the barred house leads to the boss', g.current.name === 'boss', g.current.name);
+step(0.1);
+check('no floor arrows outside the jungle', g.guideArrows.every(a => !a.visible));
 const boss = g.current.monsters[0];
 check('the boss world has only the boss: 200 hearts, 19 damage',
   g.current.monsters.length === 1 && boss.userData.hp === 200 && boss.userData.damage === 19);
