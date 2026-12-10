@@ -51,6 +51,7 @@ Na jednej mapie jest najwyżej 10 potworów.
 | duży niebieski z mieczem | 10 | 8 | jest wolniejszy, ale sięga dalej |
 | fioletowy z miksturą | 5 | 2 | lata, a po pokonaniu zostawia miksturę |
 | niebieski w podartym ubraniu | 5 | 2 | żyje w morzu, na lądzie traci 1 serce co 2 sekundy |
+| w pomarańczowym ubraniu, z bombami | 5 | 2, bomba 3 | trzyma się z daleka i co 3 sekundy rzuca bombę, przed którą można uciec |
 
 ## Bohater
 

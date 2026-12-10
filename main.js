@@ -158,6 +158,14 @@ const RAGGED_CLOTHES_COLOR = 0x2e9d32; // zielone ubranie
 const POTION_MONSTER_COUNT = 2;       // ile potworow z mikstura jest w kazdym swiecie
 const POTION_MONSTER_COLOR = 0x8e24aa; // fioletowy
 const POTION_MONSTER_SPEED = 3.5;      // latajacy potwor jest szybszy
+const BOMBER_MONSTER_COUNT = 1;        // ile potworow z bombami jest w kazdym swiecie
+const BOMBER_CLOTHES_COLOR = 0xff8c00; // pomaranczowe ubranie
+const BOMB_DAMAGE = 3;                 // ile serc zabiera bomba
+const BOMB_RANGE = 12;                 // z jak daleka potwor rzuca bomba
+const BOMB_KEEP = 6;                   // potwor z bombami nie podchodzi blizej niz tyle
+const BOMB_WAIT = 3;                   // co ile sekund rzuca bombe
+const BOMB_FLY_TIME = 1.2;             // ile sekund leci bomba
+const BOMB_RADIUS = 2.5;               // jak duzy jest wybuch
 const FLY_TIME = 10;                   // ile sekund latasz po wypiciu mikstury
 const FLY_MAX_HEIGHT = 14;             // jak wysoko mozna wleciec
 // Wiezyczki dostajesz za pokonane potwory:
@@ -452,7 +460,17 @@ function makeSword() {
 }
 
 // Robi potwora. big = true robi wielkiego, groznego potwora.
-function makeMonster(big = false, potion = false, ragged = false) {
+// Bomba: czarny klocek z czerwonym lontem
+function makeBomb() {
+  const bomb = new THREE.Group();
+  bomb.add(makeBox(0.4, 0.4, 0.4, 0x111111));
+  const fuse = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.1), new THREE.MeshBasicMaterial({ color: 0xff1744 }));
+  fuse.position.y = 0.28;
+  bomb.add(fuse);
+  return bomb;
+}
+
+function makeMonster(big = false, potion = false, ragged = false, bomber = false) {
   const m = new THREE.Group();
   const color = big ? BIG_MONSTER_COLOR : potion ? POTION_MONSTER_COLOR : ragged ? RAGGED_MONSTER_COLOR : MONSTER_BLACK;
   const maxHp = big ? BIG_MONSTER_HEARTS : MONSTER_HEARTS;
@@ -513,6 +531,32 @@ function makeMonster(big = false, potion = false, ragged = false) {
     parts.legR.add(pantsR);
   }
 
+  if (bomber) {
+    // Caly w pomaranczowym ubraniu: kombinezon, kaptur, rekawy i spodnie
+    const suit = makeBox(0.88, 0.98, 0.53, BOMBER_CLOTHES_COLOR);
+    suit.position.y = 1.25;
+    m.add(suit);
+    const hood = makeBox(0.68, 0.63, 0.5, BOMBER_CLOTHES_COLOR); // twarz z oczami zostaje odkryta
+    hood.position.set(0, 2.0, -0.06);
+    m.add(hood);
+    for (const arm of [parts.armL, parts.armR]) {
+      const sleeve = makeBox(0.3, 0.8, 0.3, BOMBER_CLOTHES_COLOR);
+      sleeve.position.y = -0.4;
+      arm.add(sleeve);
+    }
+    for (const leg of [parts.legL, parts.legR]) {
+      const pants = makeBox(0.36, 0.7, 0.36, BOMBER_CLOTHES_COLOR);
+      pants.position.y = -0.35;
+      leg.add(pants);
+    }
+    // W prawej rece trzyma bombe
+    const handBomb = makeBomb();
+    handBomb.position.set(0, -1.05, 0.1);
+    parts.armR.add(handBomb);
+  }
+
+  m.userData.bomber = bomber;
+  m.userData.bombTimer = BOMB_WAIT;
   m.userData.ragged = ragged;
   m.userData.dryTimer = 0;
   m.userData.potion = potion;
@@ -573,7 +617,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -674,12 +718,14 @@ function buildWorld(name) {
   const firstPotion = firstBig + BIG_MONSTER_COUNT;
   const firstRagged = firstPotion + POTION_MONSTER_COUNT;
   // Potwory w podartym ubraniu zyja tylko w morzu
-  const monsterCount = firstRagged + (name === 'morze' ? RAGGED_MONSTER_COUNT : 0);
+  const firstBomber = firstRagged + (name === 'morze' ? RAGGED_MONSTER_COUNT : 0);
+  const monsterCount = firstBomber + BOMBER_MONSTER_COUNT;
   for (let i = 0; i < monsterCount; i++) {
     const big = i >= firstBig && i < firstPotion;       // 3 wielkie
     const potion = i >= firstPotion && i < firstRagged; // 4 z mikstura
-    const ragged = i >= firstRagged;                    // w podartym ubraniu
-    const monster = makeMonster(big, potion, ragged);
+    const ragged = i >= firstRagged && i < firstBomber; // w podartym ubraniu
+    const bomber = i >= firstBomber;                    // w pomaranczowym ubraniu, z bombami
+    const monster = makeMonster(big, potion, ragged, bomber);
     placeMonsterFarFrom(monster, 0, 0);
     world.group.add(monster);
     world.monsters.push(monster);
@@ -1073,6 +1119,31 @@ function playGroan(big) {
   wobble.stop(now + length + 0.05);
 }
 
+// Wybuch bomby: krotki, niski huk
+function playBoom() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  if (!audio) audio = new AudioContextClass();
+  if (audio.state === 'suspended') audio.resume();
+
+  const now = audio.currentTime;
+  const voice = audio.createOscillator();
+  voice.type = 'square';
+  voice.frequency.setValueAtTime(120, now);
+  voice.frequency.exponentialRampToValueAtTime(30, now + 0.4);
+  const filter = audio.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 400;
+  const volume = audio.createGain();
+  volume.gain.setValueAtTime(0.4, now);
+  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+  voice.connect(filter);
+  filter.connect(volume);
+  volume.connect(audio.destination);
+  voice.start(now);
+  voice.stop(now + 0.5);
+}
+
 // ---------- Cios ----------
 let punchTimer = 0; // ile jeszcze trwa machniecie reka
 let punchWait = 0;  // ile trzeba poczekac do nastepnego ciosu
@@ -1261,6 +1332,64 @@ function updateTurrets(dt) {
 }
 
 
+// ---------- Bomby ----------
+// Potwor rzuca bombe tam, gdzie teraz stoi bohater. Mozna uciec!
+function throwBomb(monster) {
+  const mesh = makeBomb();
+  mesh.position.set(monster.position.x, monster.position.y + 1.6, monster.position.z);
+  current.group.add(mesh);
+  current.bombs.push({
+    mesh, time: 0, blast: 0,
+    fromX: monster.position.x, fromY: monster.position.y + 1.6, fromZ: monster.position.z,
+    toX: player.position.x, toZ: player.position.z,
+  });
+}
+
+function updateBombs(dt) {
+  for (const bomb of current.bombs) {
+    if (bomb.blast > 0) {
+      // Wybuch rosnie i znika
+      bomb.blast -= dt;
+      const grow = 1 - Math.max(0, bomb.blast) / 0.3;
+      bomb.mesh.scale.setScalar(0.3 + grow * 0.7);
+      bomb.mesh.material.opacity = 0.8 * (1 - grow);
+      if (bomb.blast <= 0) {
+        current.group.remove(bomb.mesh);
+        bomb.gone = true;
+      }
+      continue;
+    }
+    bomb.time += dt;
+    const t = Math.min(1, bomb.time / BOMB_FLY_TIME);
+    // Bomba leci lukiem
+    bomb.mesh.position.set(
+      bomb.fromX + (bomb.toX - bomb.fromX) * t,
+      bomb.fromY * (1 - t) + Math.sin(t * Math.PI) * 4,
+      bomb.fromZ + (bomb.toZ - bomb.fromZ) * t
+    );
+    bomb.mesh.rotation.x += dt * 8;
+    if (t < 1) continue;
+
+    // Bum! Bomba zamienia sie w pomaranczowy wybuch
+    current.group.remove(bomb.mesh);
+    const size = BOMB_RADIUS * 2;
+    bomb.mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(size, size, size),
+      new THREE.MeshBasicMaterial({ color: 0xff9100, transparent: true, opacity: 0.8 })
+    );
+    bomb.mesh.position.set(bomb.toX, 0.5, bomb.toZ);
+    bomb.mesh.scale.setScalar(0.3);
+    current.group.add(bomb.mesh);
+    bomb.blast = 0.3;
+    playBoom();
+    const dist = Math.hypot(player.position.x - bomb.toX, player.position.z - bomb.toZ);
+    if (dist < BOMB_RADIUS && player.position.y < 2.5 && safeTimer <= 0 && shieldTimer <= 0 && !gameOver) {
+      hitPlayer(BOMB_DAMAGE);
+    }
+  }
+  current.bombs = current.bombs.filter(bomb => !bomb.gone);
+}
+
 // ---------- Potwory: ruch i atak ----------
 function updateMonsters(dt) {
   // Pokonane potwory kurcza sie i znikaja
@@ -1348,6 +1477,15 @@ function updateMonsters(dt) {
     let stopDist = reach - 0.2;
     let pounding = false;
     const turret = flying ? null : findTurretNear(monster.position, Math.min(dist, 10));
+    if (monster.userData.bomber && !turret) {
+      // Potwor z bombami trzyma sie z daleka i rzuca bombami
+      stopDist = BOMB_KEEP;
+      monster.userData.bombTimer -= dt;
+      if (dist < BOMB_RANGE && monster.userData.bombTimer <= 0 && !gameOver) {
+        monster.userData.bombTimer = BOMB_WAIT;
+        throwBomb(monster);
+      }
+    }
     if (turret) {
       goX = turret.x - monster.position.x;
       goZ = turret.z - monster.position.z;
@@ -1589,6 +1727,7 @@ function update(dt) {
   updateSpawners(dt);
   updateTurrets(dt);
   updateMonsters(dt);
+  updateBombs(dt);
 
   // Czy stoimy przy domku albo przy skrzyni?
   nearDoor = findNearDoor();

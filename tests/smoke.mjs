@@ -73,7 +73,7 @@ const beside = (monster, distance) => monster.position.set(g.player.position.x +
 const kill = (big, potion, ragged) => g.damageMonster(g.makeMonster(big, potion, ragged), 99, 0, 0, 0);
 
 // ---------- Worlds and monster limits ----------
-for (const [name, total] of [['wioska', 10], ['pustynia', 10], ['morze', 10], ['dzungla', 10], ['swiatynia', 8]]) {
+for (const [name, total] of [['wioska', 11], ['pustynia', 11], ['morze', 11], ['dzungla', 11], ['swiatynia', 9]]) {
   g.goToWorld(name);
   const monsters = g.current.monsters;
   const big = monsters.filter(m => m.userData.baseScale > 1).length;
@@ -82,6 +82,7 @@ for (const [name, total] of [['wioska', 10], ['pustynia', 10], ['morze', 10], ['
   check(`${name}: ${total} monsters, 3 big, 2 with potion`, monsters.length === total && big === 3 && flying === 2,
     `total ${monsters.length}, big ${big}, potion ${flying}`);
   check(`${name}: sea monsters only in the sea`, ragged === (name === 'morze' ? 3 : 0), `ragged ${ragged}`);
+  check(`${name}: 1 bomb monster`, monsters.filter(m => m.userData.bomber).length === 1);
   check(`${name}: 15 heart pickups`, g.current.pickups.length === 15);
 }
 
@@ -252,6 +253,29 @@ check('holding Space while flying goes up', g.player.position.y > 5, String(g.pl
 step(10);
 check('after the potion ends the hero is back on the ground', g.flyTimer <= 0 && g.player.position.y === 0,
   `fly ${g.flyTimer}, y ${g.player.position.y}`);
+
+// ---------- Bomb monster ----------
+g.goToWorld('wioska');
+quiet();
+g.player.position.set(40, 0, 40);
+step(61); // the quest shield from the earlier checks ends
+monster = add(g.makeMonster(false, false, false, true), 48, 40);
+before = g.hearts;
+step(3.2);
+check('bomb monster throws a bomb after 3 s', g.current.bombs.length === 1, String(g.current.bombs.length));
+check('bomb monster keeps its distance', Math.abs(monster.position.x - 46) < 0.3, String(monster.position.x));
+step(1.3);
+check('bomb takes 3 hearts', g.hearts === before - 3, `${before} -> ${g.hearts}`);
+quiet();
+step(3);
+g.player.position.set(40, 0, 40);
+monster = add(g.makeMonster(false, false, false, true), 48, 40);
+step(3.2);
+g.player.position.set(30, 0, 40); // run away from the bomb
+before = g.hearts;
+step(1.3);
+check('a bomb misses a hero who ran away', g.hearts >= before, `${before} -> ${g.hearts}`);
+quiet();
 
 // ---------- Temple portals ----------
 g.goToWorld('swiatynia');
