@@ -860,10 +860,43 @@ function hitPlayer(damage = HIT_DAMAGE) {
   velocityY = 7;
   onGround = false;
   showHearts();
-  if (hearts === 0) {
-    gameOver = true;
-    gameOverElement.style.display = 'flex';
+  if (hearts === 0) goBackInTime();
+}
+
+// ---------- Powrot po przegranej ----------
+const BACK_TIME = 180;   // o ile sekund cofasz sie, kiedy potwor Cie pokona (3 minuty)
+const BACK_SAFE_TIME = 3; // ile sekund spokoju po powrocie
+let playTime = 0;        // ile sekund trwa juz gra
+const trail = [];        // gdzie byl bohater w kazdej sekundzie
+
+// Co sekunde zapisuje, gdzie jest bohater
+function rememberPlace(dt) {
+  playTime += dt;
+  const last = trail[trail.length - 1];
+  if (last && playTime - last.time < 1) return;
+  trail.push({ time: playTime, world: current.name, x: player.position.x, z: player.position.z });
+  // Starsze miejsca niz sprzed 3 minut nie sa potrzebne (zostaje jedno, do ktorego wracamy)
+  while (trail.length > 1 && trail[1].time <= playTime - BACK_TIME) trail.shift();
+}
+
+// Potwor Cie pokonal: wracasz tam, gdzie byles 3 minuty temu, z pelnymi sercami
+function goBackInTime() {
+  const spot = trail[0]; // najstarsze zapisane miejsce
+  if (spot) {
+    if (spot.world !== current.name) goToWorld(spot.world);
+    player.position.set(spot.x, 0, spot.z);
   }
+  velocityY = 0;
+  hearts = MAX_HEARTS;
+  safeTimer = BACK_SAFE_TIME;
+  showHearts();
+  // Potwory, ktore stoja za blisko, odsuwamy
+  for (const monster of current.monsters) {
+    if (Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z) < 12) {
+      placeMonsterFarFrom(monster, player.position.x, player.position.z);
+    }
+  }
+  showMessage('Potwór Cię pokonał! Wracasz tam, gdzie byłeś 3 minuty temu.');
 }
 
 // ---------- Kaktusy ----------
@@ -1615,6 +1648,8 @@ const clock = new THREE.Clock();
 
 function update(dt) {
   if (gameOver || menuOpen) return; // w domku gra czeka
+
+  rememberPlace(dt);
 
   // Po zlapaniu bohater chwile mruga i jest bezpieczny
   if (safeTimer > 0) {

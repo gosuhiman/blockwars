@@ -300,6 +300,24 @@ check('10 s later all 11 monsters are back', g.current.monsters.length === 11, S
 const nearest = Math.min(...g.current.monsters.map(m => Math.hypot(m.position.x - g.player.position.x, m.position.z - g.player.position.z)));
 check('new monsters appear away from the hero', nearest > 8, nearest.toFixed(1));
 
+// ---------- Defeat: back to where the hero was 3 minutes ago ----------
+g.goToWorld('wioska');
+quiet();
+g.player.position.set(20, 0, 20);
+step(3);
+const spot = g.player.position.clone();
+g.goToWorld('pustynia');
+quiet();
+step(178.5);
+g.hitPlayer(5);
+g.hitPlayer(99);
+check('a defeated hero goes back to the world from 3 minutes ago', g.current.name === 'wioska', g.current.name);
+check('and to the same place', Math.hypot(g.player.position.x - spot.x, g.player.position.z - spot.z) < 0.01,
+  `${g.player.position.x}, ${g.player.position.z}`);
+check('and has full hearts again', g.hearts === 20, String(g.hearts));
+step(1);
+check('the game goes on after a defeat', g.player.position.y >= 0 && g.hearts === 20);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);
 process.exit(failed === 0 ? 0 : 1);

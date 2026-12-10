@@ -31,7 +31,6 @@ Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarci
 | lewy klawisz myszki | otwarcie skrzyni |
 | Y | wypicie mikstury (latanie przez 10 sekund) |
 | P | postawienie wieżyczki |
-| Enter | nowa gra po przegranej |
 
 ## Światy
 
@@ -56,6 +55,7 @@ Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy poko
 ## Bohater
 
 - Ma 20 serc. Po 5 sekundach spokoju wracają 2 serca.
+- Kiedy straci wszystkie serca, wraca tam, gdzie był 3 minuty temu, i ma znowu pełne serca. Miecze i inne rzeczy zostają.
 - Za pokonanego potwora dostaje 3 serca. Na mapach leżą też serduszka do zebrania.
 - Każda skrzynia daje tarczę na 10 sekund i 2 super skoki. Po super skoku następny cios jest podwójny.
 - Za 5 dużych i 20 małych potworów dostaje tarczę na 60 sekund.
