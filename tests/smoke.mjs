@@ -40,6 +40,7 @@ globalThis.__game = {
   goToWorld, update, updateMonsters, updateSpawners, makeMonster, damageMonster, hitPlayer, player, keys,
   get current() { return current; }, get hearts() { return hearts; }, get menuOpen() { return menuOpen; },
   get shieldTimer() { return shieldTimer; }, get flyTimer() { return flyTimer; }, get potions() { return potions; },
+  get hasKey() { return hasKey; },
   get swordDamage() { return swordDamage; }, get jumpDamage() { return jumpDamage; },
 };`;
 const source = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
@@ -82,7 +83,7 @@ const kill = (big, potion, ragged, bomber) => g.damageMonster(g.makeMonster(big,
 // ---------- Worlds and monster limits ----------
 for (const [name, total] of [['wioska', 11], ['pustynia', 11], ['morze', 11], ['dzungla', 11], ['swiatynia', 9]]) {
   g.goToWorld(name);
-  const monsters = g.current.monsters;
+  const monsters = g.current.monsters.filter(m => !m.userData.guard); // the jungle camp is checked below
   const big = monsters.filter(m => m.userData.baseScale > 1).length;
   const flying = monsters.filter(m => m.userData.potion).length;
   const ragged = monsters.filter(m => m.userData.ragged).length;
@@ -92,6 +93,24 @@ for (const [name, total] of [['wioska', 11], ['pustynia', 11], ['morze', 11], ['
   check(`${name}: 1 bomb monster`, monsters.filter(m => m.userData.bomber).length === 1);
   check(`${name}: 15 heart pickups`, g.current.pickups.length === 15);
 }
+
+// ---------- Jungle camp: guards stand still until the hero comes close ----------
+g.goToWorld('dzungla');
+const guards = g.current.monsters.filter(m => m.userData.guard);
+const campCount = test => guards.filter(test).length;
+check('camp: 20 big, 30 bomb, 40 flying and 50 normal monsters',
+  campCount(m => m.userData.baseScale > 1) === 20 && campCount(m => m.userData.bomber) === 30
+  && campCount(m => m.userData.potion) === 40 && guards.length === 140, `total ${guards.length}`);
+const guardSpots = guards.map(m => m.position.x + ',' + m.position.z).join(';');
+step(1);
+check('camp monsters stand still while the hero is far away',
+  guardSpots === guards.map(m => m.position.x + ',' + m.position.z).join(';') && guards.every(m => !m.userData.awake));
+check('the key lies in the middle of the camp', g.current.key && !g.current.key.taken
+  && guards.every(m => Math.hypot(m.position.x - g.current.key.x, m.position.z - g.current.key.z) > 1.5));
+g.player.position.set(guards[0].position.x - 10, 0, guards[0].position.z);
+step(0.1);
+check('a camp monster wakes up when the hero comes close', guards[0].userData.awake === true);
+g.player.position.set(0, 0, 0);
 
 // ---------- House menu and teleports ----------
 for (const [code, world] of [['KeyA', 'pustynia'], ['KeyD', 'morze'], ['KeyF', 'dzungla'], ['KeyG', 'swiatynia']]) {
@@ -367,6 +386,47 @@ check('hunt: a magic monster is counted on its own', huntCount('magiczne') === (
 before = huntCount('małe');
 kill(false);
 check('hunt: a small monster is counted on its own', huntCount('małe') === (before + 1) % 40, elements.hunt.textContent);
+
+// ---------- Key, barred house and the boss ----------
+g.goToWorld('dzungla');
+quiet();
+step(61); // any shield from the checks above ends
+const barred = g.current.doors.find(d => d.locked);
+g.player.position.set(barred.x, 0, barred.z + 3);
+step(0.1);
+press('KeyT');
+check('the barred house stays closed without the key', g.current.name === 'dzungla' && g.hasKey === false);
+g.player.position.set(g.current.key.x, 0, g.current.key.z);
+step(0.1);
+check('walking onto the key picks it up', g.hasKey === true && g.current.key.taken === true);
+g.player.position.set(barred.x, 0, barred.z + 3);
+step(0.1);
+press('KeyT');
+check('with the key the barred house leads to the boss', g.current.name === 'boss', g.current.name);
+const boss = g.current.monsters[0];
+check('the boss world has only the boss: 200 hearts, 19 damage',
+  g.current.monsters.length === 1 && boss.userData.hp === 200 && boss.userData.damage === 19);
+beside(boss, 55);
+step(2.1); // arrival protection ends, the boss is still too far to shoot
+check('the boss does not shoot from far away', g.current.bullets.length === 0);
+beside(boss, 15);
+boss.userData.shootTimer = 0.1;
+before = g.hearts;
+step(2);
+check('a boss bullet takes 5 hearts', before === 20 && g.hearts === 15, `${before} -> ${g.hearts}`);
+beside(boss, 55);
+boss.userData.shootTimer = 99;
+step(16); // hearts come back
+before = g.hearts;
+beside(boss, 2);
+step(0.05);
+check('the boss takes 19 hearts when he catches the hero', before === 20 && g.hearts === 1, `${before} -> ${g.hearts}`);
+beside(boss, 55);
+g.damageMonster(boss, 150, 0, 0, 0);
+check('the boss survives 150 damage', boss.userData.hp === 50 && !boss.userData.dying);
+g.damageMonster(boss, 50, 0, 0, 0);
+step(15);
+check('a defeated boss does not come back', g.current.monsters.length === 0);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);

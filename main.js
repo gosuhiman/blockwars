@@ -138,7 +138,24 @@ const WORLD_INFO = {
   morze:    { title: 'Morze',    sky: 0xa8e6ff, ground: 0x1e88e5, sign: 0x2196f3, monsters: 2 },
   dzungla:  { title: 'Dżungla',  sky: 0xa5d6a7, ground: 0x2e7d32, sign: 0x1b5e20, monsters: 5 },
   swiatynia: { title: 'Świątynia Śmierci', sky: 0x1a0b1f, ground: 0x3a3340, sign: 0x000000, monsters: 3 },
+  boss:     { title: 'Kraina Bossa', sky: 0x2b0a00, ground: 0x3b1408, sign: 0xff3d00, monsters: 0, bossOnly: true },
 };
+// Oboz potworow w dzungli: tyle potworow pilnuje klucza do bossa
+const CAMP = { big: 20, bomber: 30, flying: 40, normal: 50 };
+const CAMP_X = 34;         // gdzie w dzungli jest oboz
+const CAMP_Z = 32;
+const CAMP_SPACE = 2.2;    // jak daleko od siebie stoja potwory w obozie
+const CAMP_WAKE = 14;      // z jak daleka potwor z obozu Cie zauwazy
+const BOSS_HOUSE_X = -34;  // gdzie w dzungli stoi czarny domek z kratami
+const BOSS_HOUSE_Z = 30;
+const BOSS_HEARTS = 200;   // ile serc ma boss
+const BOSS_DAMAGE = 19;    // ile serc zabiera boss, kiedy Cie zlapie
+const BOSS_SIZE = 3;       // ile razy boss jest wiekszy od zwyklego potwora
+const BOSS_SPEED = 2;      // jak szybko chodzi boss
+const BOSS_BULLET_DAMAGE = 5; // ile serc zabiera naboj bossa
+const BOSS_BULLET_SPEED = 10; // jak szybko leci naboj
+const BOSS_SHOT_WAIT = 2;     // co ile sekund boss strzela
+const BOSS_RANGE = 30;        // z jak daleka boss strzela
 const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
 const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
@@ -243,6 +260,159 @@ function addHouse(world, x, z, target) {
   world.group.add(house);
   world.obstacles.push({ x, z, half: HOUSE_SIZE / 2 });
   world.doors.push({ x, z, half: HOUSE_SIZE / 2, target });
+}
+
+// Czarny domek z kratami. Prowadzi do bossa, ale trzeba miec klucz.
+function addBossHouse(world, x, z) {
+  const house = new THREE.Group();
+  const walls = makeBox(HOUSE_SIZE, 3, HOUSE_SIZE, 0x111111);
+  walls.position.y = 1.5;
+  house.add(walls);
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(HOUSE_SIZE * 0.85, 2, 4),
+    new THREE.MeshStandardMaterial({ color: 0x000000 })
+  );
+  roof.position.y = 4;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  house.add(roof);
+  const door = makeBox(0.9, 1.7, 0.1, 0x3b1408);
+  door.position.set(0, 0.85, HOUSE_SIZE / 2);
+  house.add(door);
+  const sign = makeBox(1.1, 0.5, 0.12, WORLD_INFO.boss.sign);
+  sign.position.set(0, 2.2, HOUSE_SIZE / 2);
+  house.add(sign);
+  // Kraty z przodu domku
+  for (let i = 0; i < 9; i++) {
+    const bar = makeBox(0.1, 2.6, 0.1, 0x9e9e9e);
+    bar.position.set(-1.8 + i * 0.45, 1.3, HOUSE_SIZE / 2 + 0.2);
+    house.add(bar);
+  }
+  for (const y of [0.5, 2.1]) {
+    const bar = makeBox(HOUSE_SIZE, 0.1, 0.1, 0x9e9e9e);
+    bar.position.set(0, y, HOUSE_SIZE / 2 + 0.2);
+    house.add(bar);
+  }
+  house.position.set(x, 0, z);
+  world.group.add(house);
+  world.obstacles.push({ x, z, half: HOUSE_SIZE / 2 });
+  world.doors.push({ x, z, half: HOUSE_SIZE / 2, target: 'boss', locked: true });
+}
+
+// Zloty klucz do bossa
+function makeKey() {
+  const key = new THREE.Group();
+  const gold = 0xffd500;
+  const ring = makeBox(0.5, 0.5, 0.12, gold);
+  ring.position.y = 0.55;
+  const stem = makeBox(0.14, 0.7, 0.12, gold);
+  const tooth1 = makeBox(0.25, 0.12, 0.12, gold);
+  tooth1.position.set(0.18, -0.28, 0);
+  const tooth2 = makeBox(0.2, 0.12, 0.12, gold);
+  tooth2.position.set(0.15, -0.05, 0);
+  key.add(ring, stem, tooth1, tooth2);
+  return key;
+}
+
+// Oboz w dzungli: potwory stoja w rzedach, a w srodku lezy klucz
+function addCamp(world) {
+  const kinds = [];
+  for (let i = 0; i < CAMP.big; i++) kinds.push('big');
+  for (let i = 0; i < CAMP.bomber; i++) kinds.push('bomber');
+  for (let i = 0; i < CAMP.flying; i++) kinds.push('flying');
+  for (let i = 0; i < CAMP.normal; i++) kinds.push('normal');
+  kinds.sort(() => Math.random() - 0.5); // rodzaje sa wymieszane
+  // Kwadrat tak duzy, zeby zmiescily sie wszystkie potwory i 4 wolne miejsca w srodku na klucz
+  const side = Math.ceil(Math.sqrt(kinds.length + 4));
+  const middle = (side - 1) / 2;
+  for (let i = 0; i < side; i++) {
+    for (let j = 0; j < side; j++) {
+      if (Math.abs(i - middle) < 1 && Math.abs(j - middle) < 1) continue; // srodek zostaje pusty
+      const kind = kinds.pop();
+      if (!kind) continue;
+      const monster = makeMonster(kind === 'big', kind === 'flying', false, kind === 'bomber');
+      monster.userData.guard = true;  // pilnuje obozu
+      monster.userData.awake = false; // stoi, dopoki Cie nie zauwazy
+      monster.position.set(CAMP_X + (i - middle) * CAMP_SPACE, 0, CAMP_Z + (j - middle) * CAMP_SPACE);
+      monster.rotation.y = rand(0, Math.PI * 2);
+      world.group.add(monster);
+      world.monsters.push(monster);
+    }
+  }
+  const mesh = makeKey();
+  mesh.position.set(CAMP_X, 1, CAMP_Z);
+  world.group.add(mesh);
+  world.key = { mesh, x: CAMP_X, z: CAMP_Z, taken: false };
+}
+
+// Boss: wielki potwor z lawy
+function makeBoss() {
+  const m = new THREE.Group();
+  const rock = 0x3b1408;  // ciemna skala
+  const lava = 0xff5a00;  // lawa
+  const hot = 0xffd200;   // najgoretsza lawa
+  // Swiecacy klocek (swieci nawet w ciemnosci)
+  const glow = (w, h, d, color, x, y, z, parent = m) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color }));
+    box.position.set(x, y, z);
+    parent.add(box);
+    return box;
+  };
+  const body = makeBox(0.9, 1.0, 0.55, rock);
+  body.position.y = 1.25;
+  m.add(body);
+  const head = makeBox(0.65, 0.6, 0.6, rock);
+  head.position.y = 2.05;
+  m.add(head);
+  // Pekniecia, przez ktore widac lawe
+  glow(0.32, 0.32, 0.04, hot, 0, 1.35, 0.28);
+  glow(0.7, 0.07, 0.04, lava, 0, 1.05, 0.28);
+  glow(0.07, 0.5, 0.04, lava, -0.3, 1.35, 0.28);
+  glow(0.07, 0.4, 0.04, lava, 0.3, 1.45, 0.28);
+  glow(0.6, 0.07, 0.04, lava, 0, 1.4, -0.28);
+  glow(0.07, 0.6, 0.04, lava, 0.15, 1.2, -0.28);
+  // Oczy i paszcza
+  glow(0.16, 0.12, 0.04, hot, -0.16, 2.12, 0.31);
+  glow(0.16, 0.12, 0.04, hot, 0.16, 2.12, 0.31);
+  glow(0.36, 0.1, 0.04, lava, 0, 1.9, 0.31);
+  // Plomienie na glowie
+  glow(0.16, 0.35, 0.16, lava, -0.2, 2.5, 0);
+  glow(0.18, 0.5, 0.18, hot, 0, 2.58, 0);
+  glow(0.16, 0.3, 0.16, lava, 0.2, 2.48, 0);
+
+  const parts = {
+    armL: makeLimb(0.28, 1.0, 0.28, 0x8b1a00, -0.62, 1.7),
+    armR: makeLimb(0.28, 1.0, 0.28, 0x8b1a00, 0.62, 1.7),
+    legL: makeLimb(0.34, 0.8, 0.34, 0x8b1a00, -0.22, 0.8),
+    legR: makeLimb(0.34, 0.8, 0.34, 0x8b1a00, 0.22, 0.8),
+  };
+  m.add(parts.armL, parts.armR, parts.legL, parts.legR);
+  glow(0.34, 0.3, 0.34, lava, 0, -0.95, 0, parts.armL); // piesci z lawy
+  glow(0.34, 0.3, 0.34, lava, 0, -0.95, 0, parts.armR);
+
+  const data = m.userData;
+  data.parts = parts;
+  data.boss = true;
+  data.shootTimer = BOSS_SHOT_WAIT;
+  data.ragged = false;
+  data.dryTimer = 0;
+  data.potion = false;
+  data.flying = false;
+  data.bomber = false;
+  data.bombTimer = 0;
+  data.walkTime = 0;
+  data.maxHp = BOSS_HEARTS;
+  data.hp = BOSS_HEARTS;
+  data.damage = BOSS_DAMAGE;
+  data.speed = BOSS_SPEED;
+  data.baseScale = BOSS_SIZE;
+  data.hpBlocks = [];
+  data.hitTimer = 0;
+  data.dying = false;
+  // Boss ma tyle serc, ze zamiast klockow ma czerwony pasek nad glowa
+  data.hpBar = glow(2.4, 0.18, 0.18, 0xff2d55, 0, 3.05, 0);
+  m.scale.setScalar(BOSS_SIZE);
+  return m;
 }
 
 function addCactus(world, x, z) {
@@ -625,7 +795,7 @@ function placeMonsterFarFrom(monster, x, z) {
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], respawnTimer: 0, lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], bullets: [], key: null, respawnTimer: 0, lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -681,7 +851,11 @@ function buildWorld(name) {
 
   if (name === 'dzungla') {
     // Skrzynia z mieczem dzungli stoi na kamiennej plycie gdzies w dzungli
-    const chestSpot = findSpot(world, 20, 4, 12) || { x: 25, z: 25 };
+    // Najpierw zostawiamy puste miejsce na oboz potworow, potem stawiamy czarny domek z kratami
+    const campSpace = { x: CAMP_X, z: CAMP_Z, half: 16 };
+    world.obstacles.push(campSpace);
+    addBossHouse(world, BOSS_HOUSE_X, BOSS_HOUSE_Z);
+    const chestSpot = findSpot(world, 20, 4, 12) || { x: -25, z: -25 };
     const slab = makeBox(4, 0.2, 4, 0x9e9e9e);
     slab.position.set(chestSpot.x, 0.1, chestSpot.z);
     slab.receiveShadow = true;
@@ -696,6 +870,28 @@ function buildWorld(name) {
       const spot = findSpot(world, 3, 1);
       if (spot) addBush(world, spot.x, spot.z);
     }
+    world.obstacles.splice(world.obstacles.indexOf(campSpace), 1); // oboz nie jest sciana
+    addCamp(world);
+  }
+
+  if (name === 'boss') {
+    // Kraina z lawy: skaly i swiecace jeziorka lawy (lawa tylko wyglada, nie parzy)
+    for (let i = 0; i < 25; i++) {
+      const spot = findSpot(world, 8, 2);
+      if (spot) addRock(world, spot.x, spot.z);
+    }
+    for (let i = 0; i < 30; i++) {
+      const pool = new THREE.Mesh(
+        new THREE.BoxGeometry(rand(2, 6), 0.06, rand(2, 6)),
+        new THREE.MeshBasicMaterial({ color: pick([0xff5a00, 0xff8f00, 0xffd200]) })
+      );
+      pool.position.set(rand(-55, 55), 0.03, rand(-55, 55));
+      world.group.add(pool);
+    }
+    const boss = makeBoss();
+    boss.position.set(0, 0, 30);
+    world.group.add(boss);
+    world.monsters.push(boss);
   }
 
   if (name === 'swiatynia') {
@@ -728,6 +924,7 @@ function buildWorld(name) {
 
 // Wstawia do swiata wszystkie jego potwory, daleko od podanego miejsca
 function addWorldMonsters(world, x, z, grow) {
+  if (world.info.bossOnly) return; // w krainie bossa jest tylko boss
   const name = world.name;
   const firstBig = world.info.monsters;
   const firstPotion = firstBig + BIG_MONSTER_COUNT;
@@ -778,6 +975,7 @@ function goToWorld(name) {
 
   // Potwory, ktore stoja za blisko, odsuwamy
   for (const monster of current.monsters) {
+    if (monster.userData.guard && !monster.userData.awake) continue; // oboz zostaje na miejscu
     if (Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z) < 12) {
       placeMonsterFarFrom(monster, player.position.x, player.position.z);
     }
@@ -895,6 +1093,7 @@ function goBackInTime() {
   showHearts();
   // Potwory, ktore stoja za blisko, odsuwamy
   for (const monster of current.monsters) {
+    if (monster.userData.guard && !monster.userData.awake) continue; // oboz zostaje na miejscu
     if (Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z) < 12) {
       placeMonsterFarFrom(monster, player.position.x, player.position.z);
     }
@@ -988,6 +1187,7 @@ let jumpDamage = 0;   // ile serc zabiera cios w podskoku (miecz dzungli)
 let superJumps = 0;     // ile super skokow zostalo
 let doubleHit = false;  // czy nastepny cios zabiera 2 razy wiecej
 let spaceHeld = false;
+let hasKey = false;     // czy masz klucz do bossa
 let potions = 0;        // ile mikstur masz
 let flyTimer = 0;       // ile sekund jeszcze latasz
 let flyShown = 0;
@@ -1008,6 +1208,7 @@ function showPower() {
   if (superJumps > 0) parts.push('🚀 Super skok: ' + superJumps);
   if (doubleHit) parts.push('💥 Cios x2');
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
+  if (hasKey) parts.push('🔑 Klucz do bossa');
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
   if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + (betterTurretWait > 0 ? ' (trzeba poczekać)' : ' (O = postaw)'));
@@ -1027,6 +1228,20 @@ bubble.visible = false;
 player.add(bubble);
 
 // Serduszka kreca sie, a kiedy na nie wejdziesz, dostajesz 1 serce
+// Klucz do bossa lezy w obozie potworow. Wystarczy na niego wejsc.
+function updateKey(dt) {
+  const key = current.key;
+  if (!key || key.taken) return;
+  key.mesh.rotation.y += dt * 2;
+  if (Math.hypot(player.position.x - key.x, player.position.z - key.z) < 1.3 && player.position.y < 2) {
+    key.taken = true;
+    key.mesh.visible = false;
+    hasKey = true;
+    showPower();
+    showMessage('Masz klucz do bossa! Idź do czarnego domku z kratami.');
+  }
+}
+
 function updatePickups(dt) {
   for (const pickup of current.pickups) {
     if (pickup.hiddenTimer > 0) {
@@ -1266,6 +1481,8 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
   data.hp = Math.max(0, data.hp - damage);
   playGroan(data.baseScale > 1); // uderzony potwor jeczy
   data.hpBlocks.forEach((block, i) => { block.visible = i < data.hp; });
+  if (data.hpBar) data.hpBar.scale.x = Math.max(0.001, data.hp / data.maxHp); // pasek bossa robi sie krotszy
+  data.awake = true; // uderzony potwor z obozu budzi sie
   data.hitTimer = 0.15;
   if (data.hp === 0) {
     data.dying = true; // potwor znika
@@ -1486,6 +1703,49 @@ function updateBombs(dt) {
   current.bombs = current.bombs.filter(bomb => !bomb.gone);
 }
 
+// ---------- Naboje bossa ----------
+// Naboj leci prosto tam, gdzie stal bohater. Mozna odskoczyc!
+function shootBullet(monster) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial({ color: 0xff9100 }));
+  mesh.position.set(monster.position.x, monster.position.y + 1.3 * monster.userData.baseScale, monster.position.z);
+  const dx = player.position.x - mesh.position.x;
+  const dy = player.position.y + 1 - mesh.position.y;
+  const dz = player.position.z - mesh.position.z;
+  const length = Math.hypot(dx, dy, dz) || 1;
+  current.group.add(mesh);
+  current.bullets.push({
+    mesh, life: 6,
+    vx: (dx / length) * BOSS_BULLET_SPEED, vy: (dy / length) * BOSS_BULLET_SPEED, vz: (dz / length) * BOSS_BULLET_SPEED,
+  });
+  playBoom();
+}
+
+function updateBullets(dt) {
+  for (const bullet of current.bullets) {
+    bullet.life -= dt;
+    bullet.mesh.position.x += bullet.vx * dt;
+    bullet.mesh.position.y += bullet.vy * dt;
+    bullet.mesh.position.z += bullet.vz * dt;
+    bullet.mesh.rotation.x += dt * 6;
+    bullet.mesh.rotation.y += dt * 6;
+    const dist = Math.hypot(
+      bullet.mesh.position.x - player.position.x,
+      bullet.mesh.position.y - (player.position.y + 1),
+      bullet.mesh.position.z - player.position.z
+    );
+    let gone = bullet.life <= 0 || bullet.mesh.position.y < -0.5;
+    if (dist < 1 && !gameOver) {
+      gone = true; // tarcza i chwila spokoju zatrzymuja naboj
+      if (safeTimer <= 0 && shieldTimer <= 0) hitPlayer(BOSS_BULLET_DAMAGE);
+    }
+    if (gone) {
+      current.group.remove(bullet.mesh);
+      bullet.gone = true;
+    }
+  }
+  current.bullets = current.bullets.filter(bullet => !bullet.gone);
+}
+
 // ---------- Potwory: ruch i atak ----------
 function updateMonsters(dt) {
   // Pokonane potwory kurcza sie i znikaja
@@ -1504,8 +1764,12 @@ function updateMonsters(dt) {
   current.monsters = current.monsters.filter(m => !m.userData.gone);
   // Ostatni potwor pokonany: za chwile wroca nowe
   if (current.monsters.length === 0 && monstersBefore > 0) {
-    current.respawnTimer = RESPAWN_TIME;
-    showMessage('Wszystkie potwory pokonane! Za ' + RESPAWN_TIME + ' sekund przyjdą nowe.');
+    if (current.info.bossOnly) {
+      showMessage('Boss pokonany! Brawo!'); // boss juz nie wraca
+    } else {
+      current.respawnTimer = RESPAWN_TIME;
+      showMessage('Wszystkie potwory pokonane! Za ' + RESPAWN_TIME + ' sekund przyjdą nowe.');
+    }
   }
   if (current.respawnTimer > 0) {
     current.respawnTimer -= dt;
@@ -1542,6 +1806,12 @@ function updateMonsters(dt) {
       monster.position.z -= toZ * away;
       if (!monster.userData.flying) pushOutOfObstacles(monster.position, 0.5);
       continue;
+    }
+
+    // Potwor z obozu stoi w miejscu, dopoki nie podejdziesz blisko
+    if (monster.userData.guard && !monster.userData.awake) {
+      if (dist >= CAMP_WAKE) continue;
+      monster.userData.awake = true;
     }
 
     const parts = monster.userData.parts;
@@ -1586,6 +1856,14 @@ function updateMonsters(dt) {
     let stopDist = reach - 0.2;
     let pounding = false;
     const turret = flying ? null : findTurretNear(monster.position, Math.min(dist, 10));
+    if (monster.userData.boss) {
+      // Boss strzela nabojami z lawy
+      monster.userData.shootTimer -= dt;
+      if (dist < BOSS_RANGE && monster.userData.shootTimer <= 0 && !gameOver) {
+        monster.userData.shootTimer = BOSS_SHOT_WAIT;
+        shootBullet(monster);
+      }
+    }
     if (monster.userData.bomber && !turret) {
       // Potwor z bombami trzyma sie z daleka i rzuca bombami
       stopDist = BOMB_KEEP;
@@ -1675,7 +1953,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') placeTurret(true); // O = postaw lepsza wiezyczke
   // T = wejdz do domku
   if (e.code === 'KeyT' && nearDoor) {
-    if (nearDoor.target) goToWorld(nearDoor.target);
+    if (nearDoor.locked && !hasKey) showMessage('Zamknięte! Klucz jest ukryty w obozie potworów w dżungli.');
+    else if (nearDoor.target) goToWorld(nearDoor.target);
     else openMenu();
   }
 });
@@ -1840,10 +2119,12 @@ function update(dt) {
   }
 
   updatePickups(dt);
+  updateKey(dt);
   updateSpawners(dt);
   updateTurrets(dt);
   updateMonsters(dt);
   updateBombs(dt);
+  updateBullets(dt);
 
   // Czy stoimy przy domku albo przy skrzyni?
   nearDoor = findNearDoor();
@@ -1851,7 +2132,9 @@ function update(dt) {
   if (messageTimer > 0) {
     showHint(messageText);
   } else if (nearDoor) {
-    showHint(nearDoor.target
+    showHint(nearDoor.locked
+      ? (hasKey ? 'Naciśnij T, żeby iść do bossa' : 'Czarny domek jest zamknięty. Potrzebny jest klucz!')
+      : nearDoor.target
       ? 'Naciśnij T, żeby wrócić do świata: ' + WORLD_INFO[nearDoor.target].title
       : 'Naciśnij T, żeby wejść do domku');
   } else if (findNearChest()) {

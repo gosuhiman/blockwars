@@ -38,8 +38,9 @@ Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarci
 - **Wioska:** domki, przez które teleportujesz się do innych światów.
 - **Pustynia:** kaktusy, które kłują (5 serc), i piramidy z przejściem do skrzyni.
 - **Morze:** wyspy z palmami i woda, po której się pływa. Na jednej wysepce stoi skrzynia.
-- **Dżungla:** gęsty las ze skrzynią ukrytą na kamiennej płycie.
+- **Dżungla:** gęsty las ze skrzynią ukrytą na kamiennej płycie. Jest tu obóz potworów (20 dużych, 30 bombowych, 40 latających i 50 zwykłych), które stoją, dopóki nie podejdziesz blisko. W środku obozu leży klucz. Jest tu też czarny domek z kratami: z kluczem prowadzi do bossa.
 - **Świątynia Śmierci:** portale, z których co 20 sekund wychodzi potwór, a co minutę duży potwór. Przy każdym portalu stoi skrzynia.
+- **Kraina Bossa:** skały i lawa. Mieszka tu tylko boss. Wejście jest przez czarny domek w dżungli.
 
 ## Potwory
 
@@ -52,6 +53,7 @@ Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy poko
 | fioletowy z miksturą | 5 | 2 | lata, a po pokonaniu zostawia miksturę |
 | niebieski w podartym ubraniu | 5 | 2 | żyje w morzu, na lądzie traci 1 serce co 2 sekundy |
 | w pomarańczowym ubraniu, z bombami | 5 | 2, bomba 3 | trzyma się z daleka i co 3 sekundy rzuca bombę, przed którą można uciec |
+| boss z lawy | 200 | 19, nabój 5 | co 2 sekundy strzela nabojem z lawy; po pokonaniu już nie wraca |
 
 ## Bohater
 
