@@ -43,12 +43,6 @@
       display: inline-block; min-width: 44px; padding: 4px 8px; margin-right: 12px;
       border-radius: 8px; background: #fff; color: #222;
     }
-    #gameover {
-      position: fixed; inset: 0; display: none;
-      align-items: center; justify-content: center; text-align: center;
-      background: rgba(0, 0, 0, .7); color: #fff; font: 22px sans-serif;
-    }
-    #gameover h1 { font-size: 64px; margin: 0 0 16px; color: #ff3b30; }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
@@ -77,13 +71,6 @@
       <p><b class="key">F</b> Dżungla 🌴</p>
       <p><b class="key">G</b> Świątynia Śmierci 💀</p>
       <p class="small"><b class="key">T</b> wyjdź z domku</p>
-    </div>
-  </div>
-  <div id="gameover">
-    <div>
-      <h1>Koniec gry!</h1>
-      <p>Potwory Cię złapały.</p>
-      <p>Naciśnij <b>Enter</b>, żeby zagrać jeszcze raz.</p>
     </div>
   </div>
   <script type="module" src="./main.js"></script>

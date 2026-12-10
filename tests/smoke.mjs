@@ -25,7 +25,6 @@ globalThis.document = {
   body: { appendChild() {} },
   getElementById: id => (elements[id] ??= { style: {}, textContent: '' }),
 };
-globalThis.location = { reload() {} };
 
 // ---------- Load the game ----------
 const threeUrl = pathToFileURL(path.join(root, 'vendor', 'three.module.js')).href;

@@ -1087,9 +1087,7 @@ let calmTimer = 0;       // ile sekund nikt Cie nie zaatakowal
 const SAFE_TIME = 1.5;   // ile sekund po zlapaniu nic Ci nie grozi
 let hearts = MAX_HEARTS;
 let safeTimer = 0;
-let gameOver = false;
 const heartsElement = document.getElementById('hearts');
-const gameOverElement = document.getElementById('gameover');
 
 const heartCountElement = document.getElementById('heartcount');
 
@@ -1788,7 +1786,7 @@ function updateBombs(dt) {
     bomb.blast = 0.3;
     playBoom();
     const dist = Math.hypot(player.position.x - bomb.toX, player.position.z - bomb.toZ);
-    if (dist < BOMB_RADIUS && player.position.y < 2.5 && safeTimer <= 0 && shieldTimer <= 0 && !gameOver && !untouchable) {
+    if (dist < BOMB_RADIUS && player.position.y < 2.5 && safeTimer <= 0 && shieldTimer <= 0 && !untouchable) {
       hitPlayer(BOMB_DAMAGE);
     }
   }
@@ -1826,7 +1824,7 @@ function updateBullets(dt) {
       bullet.mesh.position.z - player.position.z
     );
     let gone = bullet.life <= 0 || bullet.mesh.position.y < -0.5;
-    if (dist < 1 && !gameOver) {
+    if (dist < 1) {
       gone = true; // tarcza i chwila spokoju zatrzymuja naboj
       if (safeTimer <= 0 && shieldTimer <= 0 && !untouchable) hitPlayer(BOSS_BULLET_DAMAGE);
     }
@@ -1890,7 +1888,7 @@ function updateMonsters(dt) {
     // Potwor zlapal bohatera (mozna go przeskoczyc!)
     const reach = 0.9 + 0.5 * monster.userData.baseScale; // wielki potwor siega dalej
     const heightGap = Math.abs(player.position.y - monster.position.y);
-    if (dist < reach && heightGap < 2.2 * monster.userData.baseScale && safeTimer <= 0 && shieldTimer <= 0 && !gameOver && !untouchable) {
+    if (dist < reach && heightGap < 2.2 * monster.userData.baseScale && safeTimer <= 0 && shieldTimer <= 0 && !untouchable) {
       hitPlayer(monster.userData.damage);
       // Potwor odskakuje do tylu
       const away = dist > 0.001 ? 4 / dist : 0;
@@ -1951,7 +1949,7 @@ function updateMonsters(dt) {
     if (monster.userData.boss) {
       // Boss strzela nabojami z lawy
       monster.userData.shootTimer -= dt;
-      if (dist < BOSS_RANGE && monster.userData.shootTimer <= 0 && !gameOver) {
+      if (dist < BOSS_RANGE && monster.userData.shootTimer <= 0) {
         monster.userData.shootTimer = BOSS_SHOT_WAIT;
         shootBullet(monster);
       }
@@ -1960,7 +1958,7 @@ function updateMonsters(dt) {
       // Potwor z bombami trzyma sie z daleka i rzuca bombami
       stopDist = BOMB_KEEP;
       monster.userData.bombTimer -= dt;
-      if (dist < BOMB_RANGE && monster.userData.bombTimer <= 0 && !gameOver) {
+      if (dist < BOMB_RANGE && monster.userData.bombTimer <= 0) {
         monster.userData.bombTimer = BOMB_WAIT;
         throwBomb(monster);
       }
@@ -2025,8 +2023,7 @@ window.addEventListener('keydown', (e) => {
     lastTap[e.code] = now;
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  if (gameOver && e.code === 'Enter') location.reload();
-  if (gameOver || e.repeat) return;
+  if (e.repeat) return;
 
   // Jestesmy w domku: wybieramy swiat
   if (menuOpen) {
@@ -2059,7 +2056,7 @@ window.addEventListener('keydown', (e) => {
 // Prawy klawisz myszki = cios
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousedown', (e) => {
-  if (gameOver || menuOpen) return;
+  if (menuOpen) return;
   if (e.button === 2) punch();
   if (e.button === 0) openChest(); // lewy klawisz myszki = otworz skrzynie
 });
@@ -2077,7 +2074,7 @@ window.addEventListener('blur', () => {
 const clock = new THREE.Clock();
 
 function update(dt) {
-  if (gameOver || menuOpen) return; // w domku gra czeka
+  if (menuOpen) return; // w domku gra czeka
 
   rememberPlace(dt);
   if (betterTurretWait > 0) {

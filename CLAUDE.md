@@ -30,7 +30,7 @@ The Claude Code language setting tells you who is at the keyboard: Polish while 
 
 ## Project layout
 
-- `index.html`: the page, the on-screen text (HUD, house menu, game-over screen) and CSS.
+- `index.html`: the page, the on-screen text (HUD, house menu) and CSS.
 - `main.js`: the whole game, one ES module. Comments and on-screen text are Polish, written simply so the designer can read them.
 - `vendor/three.module.js`: three.js 0.170.0, vendored. Loaded through the import map in `index.html`.
 - `server.js`: a dependency-free static server for local preview, bound to 127.0.0.1:8080.
@@ -45,7 +45,7 @@ Sections are marked with `// ---------- Name ----------` comments, in this order
 - **Tuning numbers** are named constants near the top of their section (for example `MAX_MONSTERS`, `SWORDS`, `TURRET_KILLS`). Change those rather than numbers inside functions.
 - **Worlds** are described in `WORLD_INFO` and built once by `buildWorld(name)`, then cached in `worlds`. A world object holds its own `group`, `obstacles`, `doors`, `monsters`, `chests`, `pickups`, `turrets` and so on. `goToWorld(name)` swaps the active one into the scene.
 - **Collisions** are axis-aligned boxes in `world.obstacles` (`half`, or `hx`/`hz` for rectangles), resolved by `pushOutOfObstacles`.
-- **Monsters** all come from `makeMonster(big, potion, ragged)`; behaviour is in `updateMonsters`. All damage to monsters goes through `damageMonster`, which also hands out rewards.
+- **Monsters** all come from `makeMonster(big, potion, ragged, bomber)` (the boss has its own `makeBoss`); behaviour is in `updateMonsters`. All damage to monsters goes through `damageMonster`, which also hands out rewards.
 - **Chests** carry a `reward` key into `SWORDS`. Sword levels only go up; the jungle sword's jump damage is kept separately.
 - **Models** are built from boxes in code and sounds are generated with Web Audio. There are no asset files.
 
