@@ -142,12 +142,12 @@ const WORLD_INFO = {
 };
 // Oboz potworow w dzungli: tyle potworow pilnuje klucza do bossa
 const CAMP = { big: 20, bomber: 30, flying: 40, normal: 50 };
-const CAMP_X = 34;         // gdzie w dzungli jest oboz
-const CAMP_Z = 32;
+const CAMP_X = 34;         // gdzie w dzungli jest oboz (w prawo i w gore ekranu)
+const CAMP_Z = -34;
 const CAMP_SPACE = 2.2;    // jak daleko od siebie stoja potwory w obozie
 const CAMP_WAKE = 14;      // z jak daleka potwor z obozu Cie zauwazy
-const BOSS_HOUSE_X = -34;  // gdzie w dzungli stoi czarny domek z kratami
-const BOSS_HOUSE_Z = 30;
+const BOSS_HOUSE_X = -34;  // gdzie w dzungli stoi czarny domek z kratami (w lewo i w gore ekranu)
+const BOSS_HOUSE_Z = -30;
 const BOSS_HEARTS = 200;   // ile serc ma boss
 const BOSS_DAMAGE = 19;    // ile serc zabiera boss, kiedy Cie zlapie
 const BOSS_SIZE = 3;       // ile razy boss jest wiekszy od zwyklego potwora
@@ -262,6 +262,16 @@ function addHouse(world, x, z, target) {
   world.doors.push({ x, z, half: HOUSE_SIZE / 2, target });
 }
 
+// Wysokie swiatlo, ktore widac z daleka. Pokazuje, gdzie jest cos waznego.
+function addBeacon(world, x, z, color) {
+  const beacon = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 40, 1.2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
+  );
+  beacon.position.set(x, 26, z);
+  world.group.add(beacon);
+}
+
 // Czarny domek z kratami. Prowadzi do bossa, ale trzeba miec klucz.
 function addBossHouse(world, x, z) {
   const house = new THREE.Group();
@@ -282,6 +292,13 @@ function addBossHouse(world, x, z) {
   const sign = makeBox(1.1, 0.5, 0.12, WORLD_INFO.boss.sign);
   sign.position.set(0, 2.2, HOUSE_SIZE / 2);
   house.add(sign);
+  // Okna swieca na czerwono zza krat
+  for (const wx of [-1.3, 1.3]) {
+    const windowBox = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.1), new THREE.MeshBasicMaterial({ color: 0xb71c1c }));
+    windowBox.position.set(wx, 1.6, HOUSE_SIZE / 2);
+    house.add(windowBox);
+  }
+  addBeacon(world, x, z, 0xff1744); // czerwone swiatlo nad domkiem
   // Kraty z przodu domku
   for (let i = 0; i < 9; i++) {
     const bar = makeBox(0.1, 2.6, 0.1, 0x9e9e9e);
@@ -339,6 +356,27 @@ function addCamp(world) {
       world.monsters.push(monster);
     }
   }
+  // Namiot w srodku obozu. Klucz jest ukryty w namiocie.
+  const tent = new THREE.Group();
+  const tilt = Math.atan(2 / 3.2);
+  for (const side of [-1, 1]) {
+    const panel = makeBox(0.12, 3.8, 4, 0xc62828);
+    panel.position.set(side, 1.6, 0);
+    panel.rotation.z = -side * tilt;
+    const stripe = makeBox(0.14, 0.5, 4.02, 0xffffff);
+    stripe.position.set(side, 1.6, 0);
+    stripe.rotation.z = -side * tilt;
+    tent.add(panel, stripe);
+  }
+  const pole = makeBox(0.15, 8, 0.15, 0x6d4c41);
+  pole.position.set(0, 4, -2.1);
+  const flag = makeBox(1.4, 0.8, 0.08, 0xffd500);
+  flag.position.set(0.75, 7.5, -2.1);
+  tent.add(pole, flag);
+  tent.position.set(CAMP_X, 0, CAMP_Z);
+  world.group.add(tent);
+  addBeacon(world, CAMP_X, CAMP_Z, 0xffd500); // zlote swiatlo nad obozem
+
   const mesh = makeKey();
   mesh.position.set(CAMP_X, 1, CAMP_Z);
   world.group.add(mesh);
@@ -979,6 +1017,13 @@ function goToWorld(name) {
     if (Math.hypot(monster.position.x - player.position.x, monster.position.z - player.position.z) < 12) {
       placeMonsterFarFrom(monster, player.position.x, player.position.z);
     }
+  }
+
+  // W dzungli podpowiadamy, gdzie isc
+  if (name === 'dzungla') {
+    showMessage(hasKey
+      ? 'Masz klucz! Czarny domek z kratami stoi pod czerwonym światłem.'
+      : 'Szukaj obozu potworów pod złotym światłem. W namiocie jest klucz do bossa!');
   }
 }
 

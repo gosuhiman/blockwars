@@ -38,7 +38,7 @@ Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarci
 - **Wioska:** domki, przez które teleportujesz się do innych światów.
 - **Pustynia:** kaktusy, które kłują (5 serc), i piramidy z przejściem do skrzyni.
 - **Morze:** wyspy z palmami i woda, po której się pływa. Na jednej wysepce stoi skrzynia.
-- **Dżungla:** gęsty las ze skrzynią ukrytą na kamiennej płycie. Jest tu obóz potworów (20 dużych, 30 bombowych, 40 latających i 50 zwykłych), które stoją, dopóki nie podejdziesz blisko. W środku obozu leży klucz. Jest tu też czarny domek z kratami: z kluczem prowadzi do bossa.
+- **Dżungla:** gęsty las ze skrzynią ukrytą na kamiennej płycie. Jest tu obóz potworów (20 dużych, 30 bombowych, 40 latających i 50 zwykłych), które stoją, dopóki nie podejdziesz blisko. W środku obozu stoi namiot, a w nim leży klucz. Jest tu też czarny domek z kratami: z kluczem prowadzi do bossa. Obóz widać z daleka po złotym świetle, a czarny domek po czerwonym.
 - **Świątynia Śmierci:** portale, z których co 20 sekund wychodzi potwór, a co minutę duży potwór. Przy każdym portalu stoi skrzynia.
 - **Kraina Bossa:** skały i lawa. Mieszka tu tylko boss. Wejście jest przez czarny domek w dżungli.
 
