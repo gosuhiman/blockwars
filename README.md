@@ -32,6 +32,7 @@ Zamiast `server.js` można użyć dowolnego serwera plików statycznych. Otwarci
 | Y | wypicie mikstury (latanie przez 10 sekund) |
 | P | postawienie wieżyczki |
 | O | postawienie lepszej wieżyczki |
+| N | potwory mogą albo nie mogą bić bohatera |
 
 ## Światy
 
@@ -58,6 +59,7 @@ Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy poko
 ## Bohater
 
 - Ma 20 serc. Po 5 sekundach spokoju wracają 2 serca.
+- Żaden potwór nie może go bić (ani dotykiem, ani bombą, ani nabojem). Klawisz N to wyłącza i włącza. Kaktusy kłują zawsze.
 - Kiedy straci wszystkie serca, wraca tam, gdzie był 3 minuty temu, i ma znowu pełne serca. Miecze i inne rzeczy zostają.
 - Za pokonanego potwora dostaje 3 serca. Na mapach leżą też serduszka do zebrania.
 - Każda skrzynia daje tarczę na 10 sekund i 2 super skoki. Po super skoku następny cios jest podwójny.
