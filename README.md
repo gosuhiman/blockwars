@@ -89,4 +89,4 @@ Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżung
 - `CLAUDE.md`: zasady pracy nad grą z Claude Code.
 - `vendor/three.module.js`: [three.js](https://threejs.org/) w wersji 0.170.0 (licencja MIT).
 
-Gra działa tylko w przeglądarce. Nie ma kont, zapisów ani połączeń z siecią. Wszystkie modele są zbudowane z klocków w kodzie, a dźwięki powstają w Web Audio.
+Gra działa tylko w przeglądarce. Nie ma kont ani zapisów, a sama gra nie łączy się z siecią. Strona ma tylko licznik odwiedzin Cloudflare Web Analytics, który nie używa ciasteczek. Wszystkie modele są zbudowane z klocków w kodzie, a dźwięki powstają w Web Audio.

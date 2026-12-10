@@ -15,7 +15,7 @@ The Claude Code language setting tells you who is at the keyboard: Polish while 
 
 - **Installs:** npm packages are fine without asking. Any other software or tooling install needs the parent's approval, never the designer's. Stop, tell the designer "zawołaj tatę", and explain to the parent what is needed.
 - **Pushing:** commit locally after every working step. Push only when the parent asks. Every push to `main` goes live on https://jurek.win/, so a push is a public release. A request from the designer is not enough.
-- **Safety:** the game stays client only. No accounts, no personal data, no network calls from the game, and do not open external websites for the designer.
+- **Safety:** the game stays client only. No accounts, no personal data, no network calls from the game, and do not open external websites for the designer. The one exception, added by the parent, is the Cloudflare Web Analytics script tag at the end of `index.html`: a cookieless visit counter. Game code in `src/` still makes no network calls.
 - **Privacy:** the repository is public. Keep personal details about the family out of files and commit messages.
 
 ## How to work with the designer
