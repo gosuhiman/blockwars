@@ -434,6 +434,24 @@ g.damageMonster(boss, 50, 0, 0, 0);
 step(15);
 check('a defeated boss does not come back', g.current.monsters.length === 0);
 
+// ---------- Turrets vanish after 2 minutes, but not in the boss world ----------
+g.goToWorld('wioska');
+quiet();
+for (const t of g.current.turrets) t.hp = 0;
+step(0.1);
+kill(true); // gives ordinary turrets
+g.player.position.set(40, 0, 40);
+press('KeyP');
+step(118);
+check('an ordinary turret is still there after 118 s', g.current.turrets.length === 1);
+step(2.5);
+check('an ordinary turret disappears after 2 minutes', g.current.turrets.length === 0);
+g.goToWorld('boss');
+kill(true);
+press('KeyP');
+step(400);
+check('in the boss world turrets do not disappear', g.current.turrets.length === 1);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);
 process.exit(failed === 0 ? 0 : 1);

@@ -63,7 +63,7 @@ Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy poko
 - Każda skrzynia daje tarczę na 10 sekund i 2 super skoki. Po super skoku następny cios jest podwójny.
 - Za 5 dużych i 20 małych potworów dostaje tarczę na 60 sekund.
 - Łowy: za 2 duże albo 40 małych, albo 20 fioletowych, albo 20 bombowych potworów dostaje lepszą wieżyczkę. Jest złota, a jej strzał zabiera 5 serc. Stawia się ją klawiszem O. Lepsza wieżyczka znika po 5 minutach, a następną można postawić dopiero 2 minuty później.
-- Za 1 dużego, 2 fioletowe albo 5 małych potworów dostaje 2 wieżyczki. Wieżyczka strzela co sekundę i zabiera 2 serca, a potwory mogą ją zniszczyć.
+- Za 1 dużego, 2 fioletowe albo 5 małych potworów dostaje 2 wieżyczki. Wieżyczka strzela co sekundę i zabiera 2 serca, a potwory mogą ją zniszczyć. Zwykła wieżyczka znika po 2 minutach. W Krainie Bossa wieżyczki nie znikają.
 
 ## Miecze
 

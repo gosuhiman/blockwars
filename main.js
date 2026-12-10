@@ -191,6 +191,7 @@ const TURRET_REWARD = 2;        // ile wiezyczek dostajesz naraz
 const TURRET_KILLS = { big: 1, magic: 2, small: 5 }; // za 1 duzego, 2 magiczne (z mikstura) albo 5 malych
 const TURRET_DAMAGE = 2;        // ile serc zabiera strzal wiezyczki
 const BETTER_TURRET_DAMAGE = 5; // ile serc zabiera strzal lepszej wiezyczki (nagroda za lowy)
+const TURRET_LIFE = 120;        // po tylu sekundach zwykla wiezyczka znika (2 minuty). U bossa wiezyczki nie znikaja.
 const BETTER_TURRET_LIFE = 300; // po tylu sekundach lepsza wiezyczka znika (5 minut)
 const BETTER_TURRET_WAIT = 120; // tyle sekund czekasz potem na postawienie nastepnej (2 minuty)
 const TURRET_RANGE = 14;        // jak daleko strzela
@@ -1657,7 +1658,7 @@ function placeTurret(better = false) {
   const obstacle = { x, z, half: 0.5 };
   current.obstacles.push(obstacle);
   current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0, damage: better ? BETTER_TURRET_DAMAGE : TURRET_DAMAGE,
-    life: better ? BETTER_TURRET_LIFE : Infinity });
+    better, life: better ? BETTER_TURRET_LIFE : TURRET_LIFE });
   showMessage(better ? 'Lepsza wieżyczka stoi! Jej strzał zabiera 5 serc.' : 'Wieżyczka stoi i strzela w potwory!');
 }
 
@@ -1684,10 +1685,11 @@ function updateTurrets(dt) {
     }
     turret.bar.scale.x = Math.max(0.02, turret.hp);
 
-    // Lepsza wiezyczka znika sama po 5 minutach, a na nastepna trzeba poczekac 2 minuty
-    turret.life -= dt;
+    // Wiezyczka znika sama: zwykla po 2 minutach, lepsza po 5. W krainie bossa czas wiezyczek stoi.
+    if (!current.info.bossOnly) turret.life -= dt;
     const tooOld = turret.life <= 0;
-    if (tooOld) {
+    if (tooOld && turret.better) {
+      // Na nastepna lepsza wiezyczke trzeba poczekac 2 minuty
       betterTurretWait = BETTER_TURRET_WAIT;
       showPower();
     }
@@ -1698,7 +1700,8 @@ function updateTurrets(dt) {
       current.group.remove(turret.beam);
       current.obstacles.splice(current.obstacles.indexOf(turret.obstacle), 1);
       turret.gone = true;
-      showMessage(tooOld ? 'Lepsza wieżyczka zniknęła. Następną postawisz za 2 minuty.' : 'Potwory zniszczyły wieżyczkę!');
+      showMessage(!tooOld ? 'Potwory zniszczyły wieżyczkę!'
+        : turret.better ? 'Lepsza wieżyczka zniknęła. Następną postawisz za 2 minuty.' : 'Wieżyczka zniknęła po 2 minutach.');
       continue;
     }
 
