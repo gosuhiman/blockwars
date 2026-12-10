@@ -123,6 +123,11 @@ step(0.1);
 check('a camp monster wakes up when the hero comes close', guards[0].userData.awake === true);
 g.player.position.set(0, 0, 0);
 
+// Houses stand in random places. Clear the ground around (40, 40) in the village, where the checks
+// below put the hero and monsters, so that a house can never push them apart.
+g.goToWorld('wioska');
+g.current.obstacles = g.current.obstacles.filter(o => Math.hypot(o.x - 40, o.z - 40) > 20);
+
 // ---------- House menu and teleports ----------
 for (const [code, world] of [['KeyA', 'pustynia'], ['KeyD', 'morze'], ['KeyF', 'dzungla'], ['KeyG', 'swiatynia']]) {
   g.goToWorld('wioska');
