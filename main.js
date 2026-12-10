@@ -174,6 +174,8 @@ const TURRET_REWARD = 2;        // ile wiezyczek dostajesz naraz
 const TURRET_KILLS = { big: 1, magic: 2, small: 5 }; // za 1 duzego, 2 magiczne (z mikstura) albo 5 malych
 const TURRET_DAMAGE = 2;        // ile serc zabiera strzal wiezyczki
 const BETTER_TURRET_DAMAGE = 5; // ile serc zabiera strzal lepszej wiezyczki (nagroda za lowy)
+const BETTER_TURRET_LIFE = 300; // po tylu sekundach lepsza wiezyczka znika (5 minut)
+const BETTER_TURRET_WAIT = 120; // tyle sekund czekasz potem na postawienie nastepnej (2 minuty)
 const TURRET_RANGE = 14;        // jak daleko strzela
 const TURRET_RELOAD = 1;        // co ile sekund strzela
 const TURRET_BIG_TIME = 20;     // tyle sekund 1 duzy potwor niszczy wiezyczke
@@ -1008,7 +1010,7 @@ function showPower() {
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
-  if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + ' (P = postaw)');
+  if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + (betterTurretWait > 0 ? ' (trzeba poczekać)' : ' (P = postaw)'));
   if (turretsReady > 0) parts.push('🗼 Wieżyczki: ' + turretsReady + ' (P = postaw)');
   powerElement.textContent = parts.join('   ');
 }
@@ -1308,12 +1310,17 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
 // ---------- Wiezyczki ----------
 let turretsReady = 0;      // ile wiezyczek mozesz postawic
 let betterTurretsReady = 0; // ile lepszych wiezyczek mozesz postawic
+let betterTurretWait = 0;   // ile sekund trzeba jeszcze poczekac na nastepna lepsza wiezyczke
 const turretKills = { big: 0, magic: 0, small: 0 }; // ile potworow pokonales od ostatniej nagrody
 
 // Stawia wiezyczke przed bohaterem
 function placeTurret() {
   if (turretsReady <= 0 && betterTurretsReady <= 0) return;
-  const better = betterTurretsReady > 0; // najpierw stawiasz lepsza, jesli ja masz
+  const better = betterTurretsReady > 0 && betterTurretWait <= 0; // najpierw stawiasz lepsza, jesli ja masz
+  if (!better && turretsReady <= 0) {
+    showMessage('Następną lepszą wieżyczkę postawisz za ' + Math.ceil(betterTurretWait) + ' sekund.');
+    return;
+  }
   const x = player.position.x + Math.sin(player.rotation.y) * 2;
   const z = player.position.z + Math.cos(player.rotation.y) * 2;
   if (better) betterTurretsReady -= 1;
@@ -1346,7 +1353,8 @@ function placeTurret() {
   current.group.add(mesh);
   const obstacle = { x, z, half: 0.5 };
   current.obstacles.push(obstacle);
-  current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0, damage: better ? BETTER_TURRET_DAMAGE : TURRET_DAMAGE });
+  current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0, damage: better ? BETTER_TURRET_DAMAGE : TURRET_DAMAGE,
+    life: better ? BETTER_TURRET_LIFE : Infinity });
   showMessage(better ? 'Lepsza wieżyczka stoi! Jej strzał zabiera 5 serc.' : 'Wieżyczka stoi i strzela w potwory!');
 }
 
@@ -1373,13 +1381,21 @@ function updateTurrets(dt) {
     }
     turret.bar.scale.x = Math.max(0.02, turret.hp);
 
+    // Lepsza wiezyczka znika sama po 5 minutach, a na nastepna trzeba poczekac 2 minuty
+    turret.life -= dt;
+    const tooOld = turret.life <= 0;
+    if (tooOld) {
+      betterTurretWait = BETTER_TURRET_WAIT;
+      showPower();
+    }
+
     // Zniszczona wiezyczka znika
-    if (turret.hp <= 0) {
+    if (turret.hp <= 0 || tooOld) {
       current.group.remove(turret.mesh);
       current.group.remove(turret.beam);
       current.obstacles.splice(current.obstacles.indexOf(turret.obstacle), 1);
       turret.gone = true;
-      showMessage('Potwory zniszczyły wieżyczkę!');
+      showMessage(tooOld ? 'Lepsza wieżyczka zniknęła. Następną postawisz za 2 minuty.' : 'Potwory zniszczyły wieżyczkę!');
       continue;
     }
 
@@ -1687,6 +1703,10 @@ function update(dt) {
   if (gameOver || menuOpen) return; // w domku gra czeka
 
   rememberPlace(dt);
+  if (betterTurretWait > 0) {
+    betterTurretWait -= dt;
+    if (betterTurretWait <= 0) showPower();
+  }
 
   // Po zlapaniu bohater chwile mruga i jest bezpieczny
   if (safeTimer > 0) {
