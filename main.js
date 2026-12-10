@@ -1010,7 +1010,7 @@ function showPower() {
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
-  if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + (betterTurretWait > 0 ? ' (trzeba poczekać)' : ' (P = postaw)'));
+  if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + (betterTurretWait > 0 ? ' (trzeba poczekać)' : ' (O = postaw)'));
   if (turretsReady > 0) parts.push('🗼 Wieżyczki: ' + turretsReady + ' (P = postaw)');
   powerElement.textContent = parts.join('   ');
 }
@@ -1292,7 +1292,7 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
     }
     const huntKind = data.baseScale > 1 ? 'big' : data.potion ? 'magic' : data.bomber ? 'bomber' : 'small';
     if (countHunt(huntKind)) {
-      showMessage('Łowy udane! Masz lepszą wieżyczkę (zabiera 5 serc)! Naciśnij P, żeby postawić.');
+      showMessage('Łowy udane! Masz lepszą wieżyczkę (zabiera 5 serc)! Naciśnij O, żeby postawić.');
     }
     return;
   }
@@ -1313,11 +1313,10 @@ let betterTurretsReady = 0; // ile lepszych wiezyczek mozesz postawic
 let betterTurretWait = 0;   // ile sekund trzeba jeszcze poczekac na nastepna lepsza wiezyczke
 const turretKills = { big: 0, magic: 0, small: 0 }; // ile potworow pokonales od ostatniej nagrody
 
-// Stawia wiezyczke przed bohaterem
-function placeTurret() {
-  if (turretsReady <= 0 && betterTurretsReady <= 0) return;
-  const better = betterTurretsReady > 0 && betterTurretWait <= 0; // najpierw stawiasz lepsza, jesli ja masz
-  if (!better && turretsReady <= 0) {
+// Stawia wiezyczke przed bohaterem. P = zwykla, O = lepsza.
+function placeTurret(better = false) {
+  if ((better ? betterTurretsReady : turretsReady) <= 0) return;
+  if (better && betterTurretWait > 0) {
     showMessage('Następną lepszą wieżyczkę postawisz za ' + Math.ceil(betterTurretWait) + ' sekund.');
     return;
   }
@@ -1673,6 +1672,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyY') drinkPotion(); // Y = wypij miksture
   if (e.code === 'KeyP') placeTurret(); // P = postaw wiezyczke
+  if (e.code === 'KeyO') placeTurret(true); // O = postaw lepsza wiezyczke
   // T = wejdz do domku
   if (e.code === 'KeyT' && nearDoor) {
     if (nearDoor.target) goToWorld(nearDoor.target);

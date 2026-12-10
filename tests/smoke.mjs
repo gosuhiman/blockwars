@@ -64,7 +64,7 @@ const turretsReady = () => Number((elements.power.textContent.match(/Wieżyczki:
 const betterReady = () => Number((elements.power.textContent.match(/Lepsze wieżyczki: (\d+)/) || [0, 0])[1]);
 // Places better turrets until only `keep` are left in the pocket, then destroys every placed turret.
 const useUpBetterTurrets = keep => {
-  while (betterReady() > keep) press('KeyP');
+  while (betterReady() > keep) press('KeyO');
   for (const t of g.current.turrets) t.hp = 0;
   step(0.1);
 };
@@ -223,9 +223,9 @@ for (let i = 0; i < 5; i++) kill(true);
 for (let i = 0; i < 20; i++) kill(false);
 check('5 big + 20 small monsters give a 60 s shield', g.shieldTimer > 59, String(g.shieldTimer));
 
-useUpBetterTurrets(0); // the kills above also won better turrets, and P would place those first
+const betterBefore = betterReady(); // the kills above also won better turrets
 press('KeyP');
-check('P places a turret', g.current.turrets.length === 1);
+check('P places an ordinary turret', g.current.turrets.length === 1 && betterReady() === betterBefore && betterBefore > 0);
 const turret = g.current.turrets[0];
 monster = add(g.makeMonster(), turret.x + 8, turret.z);
 g.player.position.set(-40, 0, -40);
@@ -336,9 +336,9 @@ kill(true);
 kill(true); // at most 2 big monsters are needed, whatever was counted before
 check('hunt: 2 big monsters give a better turret', betterReady() === before + 1, elements.power.textContent);
 useUpBetterTurrets(1);
-press('KeyP');
+press('KeyO');
 const betterTurret = g.current.turrets[0];
-check('P places the better turret first', g.current.turrets.length === 1 && betterReady() === 0);
+check('O places the better turret', g.current.turrets.length === 1 && betterReady() === 0);
 monster = add(g.makeMonster(true), betterTurret.x + 8, betterTurret.z);
 g.player.position.set(-40, 0, -40);
 step(0.6);
@@ -350,16 +350,13 @@ step(2);
 check('a better turret disappears after 5 minutes', g.current.turrets.length === 0);
 kill(true);
 kill(true);
-while (turretsReady() > 0) press('KeyP'); // use up the ordinary turrets
-for (const t of g.current.turrets) t.hp = 0;
-step(0.1);
-press('KeyP');
+press('KeyO');
 check('the next better turret cannot be placed straight away', g.current.turrets.length === 0 && betterReady() === 1);
 step(118);
-press('KeyP');
+press('KeyO');
 check('still not after 118 s', g.current.turrets.length === 0);
 step(2.5);
-press('KeyP');
+press('KeyO');
 check('the next better turret can be placed after 2 minutes', g.current.turrets.length === 1 && betterReady() === 0);
 before = huntCount('bombowe');
 kill(false, false, false, true);
