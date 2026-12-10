@@ -59,7 +59,7 @@ Portale nie robią nowych potworów, kiedy na mapie jest ich już 10. Kiedy poko
 - Za pokonanego potwora dostaje 3 serca. Na mapach leżą też serduszka do zebrania.
 - Każda skrzynia daje tarczę na 10 sekund i 2 super skoki. Po super skoku następny cios jest podwójny.
 - Za 5 dużych i 20 małych potworów dostaje tarczę na 60 sekund.
-- Łowy: za 2 duże albo 40 małych, albo 20 fioletowych, albo 20 bombowych potworów wracają wszystkie serca.
+- Łowy: za 2 duże albo 40 małych, albo 20 fioletowych, albo 20 bombowych potworów dostaje lepszą wieżyczkę. Jest złota, a jej strzał zabiera 5 serc. Klawisz P stawia najpierw lepszą wieżyczkę.
 - Za 1 dużego, 2 fioletowe albo 5 małych potworów dostaje 2 wieżyczki. Wieżyczka strzela co sekundę i zabiera 2 serca, a potwory mogą ją zniszczyć.
 
 ## Miecze

@@ -173,6 +173,7 @@ const FLY_MAX_HEIGHT = 14;             // jak wysoko mozna wleciec
 const TURRET_REWARD = 2;        // ile wiezyczek dostajesz naraz
 const TURRET_KILLS = { big: 1, magic: 2, small: 5 }; // za 1 duzego, 2 magiczne (z mikstura) albo 5 malych
 const TURRET_DAMAGE = 2;        // ile serc zabiera strzal wiezyczki
+const BETTER_TURRET_DAMAGE = 5; // ile serc zabiera strzal lepszej wiezyczki (nagroda za lowy)
 const TURRET_RANGE = 14;        // jak daleko strzela
 const TURRET_RELOAD = 1;        // co ile sekund strzela
 const TURRET_BIG_TIME = 20;     // tyle sekund 1 duzy potwor niszczy wiezyczke
@@ -968,9 +969,9 @@ function countHunt(kind) {
   let done = false;
   if (huntKills[kind] >= HUNT_GOALS[kind]) {
     huntKills[kind] = 0; // ten rodzaj liczy sie od nowa
-    // Nagroda (na razie): wszystkie serca wracaja
-    hearts = MAX_HEARTS;
-    showHearts();
+    // Nagroda: lepsza wiezyczka, ktora zabiera 5 serc
+    betterTurretsReady += 1;
+    showPower();
     done = true;
   }
   showHunt();
@@ -1007,6 +1008,7 @@ function showPower() {
   if (jumpDamage > 0) parts.push('🌿 Cios w podskoku: ' + jumpDamage);
   if (potions > 0) parts.push('🧪 Mikstura: ' + potions + ' (Y = wypij)');
   if (flyTimer > 0) parts.push('🕊️ Latasz: ' + Math.ceil(flyTimer));
+  if (betterTurretsReady > 0) parts.push('🏆 Lepsze wieżyczki: ' + betterTurretsReady + ' (P = postaw)');
   if (turretsReady > 0) parts.push('🗼 Wieżyczki: ' + turretsReady + ' (P = postaw)');
   powerElement.textContent = parts.join('   ');
 }
@@ -1288,7 +1290,7 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
     }
     const huntKind = data.baseScale > 1 ? 'big' : data.potion ? 'magic' : data.bomber ? 'bomber' : 'small';
     if (countHunt(huntKind)) {
-      showMessage('Łowy udane! Nagroda: wszystkie serca wracają!');
+      showMessage('Łowy udane! Masz lepszą wieżyczkę (zabiera 5 serc)! Naciśnij P, żeby postawić.');
     }
     return;
   }
@@ -1305,26 +1307,29 @@ function damageMonster(monster, damage, fromX, fromZ, knockback) {
 
 // ---------- Wiezyczki ----------
 let turretsReady = 0;      // ile wiezyczek mozesz postawic
+let betterTurretsReady = 0; // ile lepszych wiezyczek mozesz postawic
 const turretKills = { big: 0, magic: 0, small: 0 }; // ile potworow pokonales od ostatniej nagrody
 
 // Stawia wiezyczke przed bohaterem
 function placeTurret() {
-  if (turretsReady <= 0) return;
+  if (turretsReady <= 0 && betterTurretsReady <= 0) return;
+  const better = betterTurretsReady > 0; // najpierw stawiasz lepsza, jesli ja masz
   const x = player.position.x + Math.sin(player.rotation.y) * 2;
   const z = player.position.z + Math.cos(player.rotation.y) * 2;
-  turretsReady -= 1;
+  if (better) betterTurretsReady -= 1;
+  else turretsReady -= 1;
   showPower();
 
   const mesh = new THREE.Group();
-  const base = makeBox(1, 1.1, 1, 0x607d8b);
+  const base = makeBox(1, 1.1, 1, better ? 0xffc107 : 0x607d8b); // lepsza jest zlota
   base.position.y = 0.55;
   mesh.add(base);
   const head = new THREE.Group(); // glowa obraca sie w strone potwora
   head.position.y = 1.45;
   const dome = makeBox(0.8, 0.6, 0.8, 0x37474f);
-  const barrel = makeBox(0.2, 0.2, 1.1, 0x212121);
+  const barrel = better ? makeBox(0.32, 0.32, 1.3, 0x212121) : makeBox(0.2, 0.2, 1.1, 0x212121); // i ma grubsza lufe
   barrel.position.z = 0.7;
-  const light = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+  const light = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial({ color: better ? 0xff1744 : 0x00e5ff }));
   light.position.y = 0.4;
   head.add(dome, barrel, light);
   mesh.add(head);
@@ -1341,8 +1346,8 @@ function placeTurret() {
   current.group.add(mesh);
   const obstacle = { x, z, half: 0.5 };
   current.obstacles.push(obstacle);
-  current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0 });
-  showMessage('Wieżyczka stoi i strzela w potwory!');
+  current.turrets.push({ x, z, mesh, head, bar, beam, obstacle, hp: 1, reload: 0.5, beamTimer: 0, damage: better ? BETTER_TURRET_DAMAGE : TURRET_DAMAGE });
+  showMessage(better ? 'Lepsza wieżyczka stoi! Jej strzał zabiera 5 serc.' : 'Wieżyczka stoi i strzela w potwory!');
 }
 
 // Szuka wiezyczki blisko podanego miejsca
@@ -1402,7 +1407,7 @@ function updateTurrets(dt) {
     turret.beam.scale.z = Math.hypot(targetDist, aimY - 1.45);
     turret.beam.visible = true;
     turret.beamTimer = 0.12;
-    damageMonster(target, TURRET_DAMAGE, turret.x, turret.z, 0.6);
+    damageMonster(target, turret.damage, turret.x, turret.z, 0.6);
   }
   current.turrets = current.turrets.filter(turret => !turret.gone);
 }

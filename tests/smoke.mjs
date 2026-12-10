@@ -61,6 +61,13 @@ const press = code => {
 };
 const click = button => handlers.mousedown.forEach(fn => fn({ button }));
 const turretsReady = () => Number((elements.power.textContent.match(/Wieżyczki: (\d+)/) || [0, 0])[1]);
+const betterReady = () => Number((elements.power.textContent.match(/Lepsze wieżyczki: (\d+)/) || [0, 0])[1]);
+// Places better turrets until only `keep` are left in the pocket, then destroys every placed turret.
+const useUpBetterTurrets = keep => {
+  while (betterReady() > keep) press('KeyP');
+  for (const t of g.current.turrets) t.hp = 0;
+  step(0.1);
+};
 // Empties the current world of everything that could disturb a measurement.
 const quiet = () => { g.current.monsters.length = 0; g.current.pickups.length = 0; g.current.respawnTimer = 0; };
 const add = (monster, x, z) => {
@@ -216,6 +223,7 @@ for (let i = 0; i < 5; i++) kill(true);
 for (let i = 0; i < 20; i++) kill(false);
 check('5 big + 20 small monsters give a 60 s shield', g.shieldTimer > 59, String(g.shieldTimer));
 
+useUpBetterTurrets(0); // the kills above also won better turrets, and P would place those first
 press('KeyP');
 check('P places a turret', g.current.turrets.length === 1);
 const turret = g.current.turrets[0];
@@ -320,10 +328,22 @@ check('the game goes on after a defeat', g.player.position.y >= 0 && g.hearts ==
 
 // ---------- Hunt: enough monsters of one kind give a reward ----------
 const huntCount = name => Number(elements.hunt.textContent.match(new RegExp(name + ' (\\d+)/'))[1]);
-g.hitPlayer(15);
+g.goToWorld('wioska');
+quiet();
+g.player.position.set(40, 0, 40);
+before = betterReady();
 kill(true);
 kill(true); // at most 2 big monsters are needed, whatever was counted before
-check('hunt: 2 big monsters give all hearts back', g.hearts === 20, String(g.hearts));
+check('hunt: 2 big monsters give a better turret', betterReady() === before + 1, elements.power.textContent);
+useUpBetterTurrets(1);
+press('KeyP');
+const betterTurret = g.current.turrets[0];
+check('P places the better turret first', g.current.turrets.length === 1 && betterReady() === 0);
+monster = add(g.makeMonster(true), betterTurret.x + 8, betterTurret.z);
+g.player.position.set(-40, 0, -40);
+step(0.6);
+check('better turret shot takes 5 hearts', monster.userData.hp === 5, String(monster.userData.hp));
+quiet();
 before = huntCount('bombowe');
 kill(false, false, false, true);
 check('hunt: a bomb monster is counted on its own', huntCount('bombowe') === (before + 1) % 20, elements.hunt.textContent);
