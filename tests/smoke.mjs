@@ -62,7 +62,7 @@ const press = code => {
 const click = button => handlers.mousedown.forEach(fn => fn({ button }));
 const turretsReady = () => Number((elements.power.textContent.match(/Wieżyczki: (\d+)/) || [0, 0])[1]);
 // Empties the current world of everything that could disturb a measurement.
-const quiet = () => { g.current.monsters.length = 0; g.current.pickups.length = 0; };
+const quiet = () => { g.current.monsters.length = 0; g.current.pickups.length = 0; g.current.respawnTimer = 0; };
 const add = (monster, x, z) => {
   g.current.group.add(monster);
   g.current.monsters.push(monster);
@@ -288,14 +288,17 @@ check('portal: a monster every 20 s and a big one every minute', small === 3 && 
 for (let i = 0; i < 600 / 0.05; i++) g.updateSpawners(0.05);
 check('portals stop at the limit of 10 monsters', g.current.monsters.length === 10, String(g.current.monsters.length));
 
-// ---------- A cleared world stays empty ----------
-g.current.monsters.length = 0;
+// ---------- Monsters come back to an emptied world ----------
+g.goToWorld('pustynia');
+quiet();
 monster = add(g.makeMonster(), 30, 30);
 g.damageMonster(monster, 99, 0, 0, 0);
 for (let i = 0; i < 20; i++) g.updateMonsters(0.05);
-check('defeating the last monster clears the world', g.current.cleared === true && g.current.monsters.length === 0);
-for (let i = 0; i < 120 / 0.05; i++) g.updateSpawners(0.05);
-check('portals in a cleared world make no new monsters', g.current.monsters.length === 0, String(g.current.monsters.length));
+check('after the last monster the world is empty for a while', g.current.monsters.length === 0);
+for (let i = 0; i < 10 / 0.05; i++) g.updateMonsters(0.05);
+check('10 s later all 11 monsters are back', g.current.monsters.length === 11, String(g.current.monsters.length));
+const nearest = Math.min(...g.current.monsters.map(m => Math.hypot(m.position.x - g.player.position.x, m.position.z - g.player.position.z)));
+check('new monsters appear away from the hero', nearest > 8, nearest.toFixed(1));
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed === 0 ? '\nAll checks passed.' : `\n${failed} check(s) FAILED.`);

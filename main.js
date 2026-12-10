@@ -142,6 +142,7 @@ const WORLD_INFO = {
 const SPAWNER_COUNT = 5;   // ile respawnow jest w swiatyni
 const SPAWN_TIME = 20;     // co ile sekund z respawnu wychodzi potwor
 const BIG_SPAWN_TIME = 60; // co ile sekund z respawnu wychodzi wielki potwor
+const RESPAWN_TIME = 10;   // po ilu sekundach wracaja potwory, kiedy pokonasz wszystkie w swiecie
 const MAX_MONSTERS = 10;   // limit: wiecej potworow naraz na mapie nie bedzie
 // Miecze: im wyzszy poziom, tym lepszy miecz
 const SWORDS = {
@@ -605,19 +606,23 @@ function makeMonster(big = false, potion = false, ragged = false, bomber = false
 // Stawia potwora daleko od podanego miejsca
 function placeMonsterFarFrom(monster, x, z) {
   const limit = GROUND_SIZE / 2 - 2;
-  const angle = rand(0, Math.PI * 2);
-  const distance = rand(20, 45);
-  monster.position.set(
-    THREE.MathUtils.clamp(x + Math.cos(angle) * distance, -limit, limit),
-    0,
-    THREE.MathUtils.clamp(z + Math.sin(angle) * distance, -limit, limit)
-  );
+  // Przy brzegu mapy probuje kilka razy, zeby potwor nie stanal za blisko
+  for (let tries = 0; tries < 20; tries++) {
+    const angle = rand(0, Math.PI * 2);
+    const distance = rand(20, 45);
+    monster.position.set(
+      THREE.MathUtils.clamp(x + Math.cos(angle) * distance, -limit, limit),
+      0,
+      THREE.MathUtils.clamp(z + Math.sin(angle) * distance, -limit, limit)
+    );
+    if (Math.hypot(monster.position.x - x, monster.position.z - z) >= 12) break;
+  }
 }
 
 // Buduje caly swiat: ziemie, rzeczy na mapie, domki i potwory
 function buildWorld(name) {
   const info = WORLD_INFO[name];
-  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], cleared: false, lastPosition: null };
+  const world = { name, info, group: new THREE.Group(), obstacles: [], doors: [], monsters: [], islands: [], cacti: [], pyramids: [], spawners: [], chests: [], pickups: [], turrets: [], bombs: [], respawnTimer: 0, lastPosition: null };
 
   const ground = new THREE.Mesh(
     new THREE.BoxGeometry(GROUND_SIZE, 1, GROUND_SIZE),
@@ -714,7 +719,14 @@ function buildWorld(name) {
     world.pickups.push({ mesh, hiddenTimer: 0 });
   }
 
-  const firstBig = info.monsters;
+  addWorldMonsters(world, 0, 0, false);
+  return world;
+}
+
+// Wstawia do swiata wszystkie jego potwory, daleko od podanego miejsca
+function addWorldMonsters(world, x, z, grow) {
+  const name = world.name;
+  const firstBig = world.info.monsters;
   const firstPotion = firstBig + BIG_MONSTER_COUNT;
   const firstRagged = firstPotion + POTION_MONSTER_COUNT;
   // Potwory w podartym ubraniu zyja tylko w morzu
@@ -726,12 +738,11 @@ function buildWorld(name) {
     const ragged = i >= firstRagged && i < firstBomber; // w podartym ubraniu
     const bomber = i >= firstBomber;                    // w pomaranczowym ubraniu, z bombami
     const monster = makeMonster(big, potion, ragged, bomber);
-    placeMonsterFarFrom(monster, 0, 0);
+    placeMonsterFarFrom(monster, x, z);
+    if (grow) monster.scale.setScalar(0.1); // nowe potwory wyrastaja z ziemi
     world.group.add(monster);
     world.monsters.push(monster);
   }
-
-  return world;
 }
 
 const worlds = {};  // swiaty, ktore juz zbudowalismy
@@ -1009,7 +1020,6 @@ armR.add(sword);
 
 // Z respawnow co jakis czas wychodza nowe potwory
 function updateSpawners(dt) {
-  if (current.cleared) return; // swiat bez potworow: portale juz nie dzialaja
   for (const spawner of current.spawners) {
     spawner.glow.material.opacity = 0.55 + Math.sin(performance.now() / 200) * 0.25;
     spawner.timer -= dt;
@@ -1407,11 +1417,17 @@ function updateMonsters(dt) {
   }
   const monstersBefore = current.monsters.length;
   current.monsters = current.monsters.filter(m => !m.userData.gone);
-  // Ostatni potwor pokonany: w tym swiecie nie pojawi sie juz zaden nowy
-  if (current.monsters.length === 0 && monstersBefore > 0 && !current.cleared) {
-    current.cleared = true;
-    for (const spawner of current.spawners) spawner.glow.visible = false; // portale gasna
-    showMessage('Wszystkie potwory pokonane! W tym świecie nie będzie już żadnych potworów.');
+  // Ostatni potwor pokonany: za chwile wroca nowe
+  if (current.monsters.length === 0 && monstersBefore > 0) {
+    current.respawnTimer = RESPAWN_TIME;
+    showMessage('Wszystkie potwory pokonane! Za ' + RESPAWN_TIME + ' sekund przyjdą nowe.');
+  }
+  if (current.respawnTimer > 0) {
+    current.respawnTimer -= dt;
+    if (current.respawnTimer <= 0 && current.monsters.length === 0) {
+      addWorldMonsters(current, player.position.x, player.position.z, true);
+      showMessage('Potwory wróciły!');
+    }
   }
 
   for (const monster of current.monsters) {
