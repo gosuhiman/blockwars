@@ -2,7 +2,7 @@
 
 Gra 3D w przeglądarce o ludziku z klocków, który walczy z potworami w pięciu światach. Wszystkie pomysły na grę pochodzą od młodego projektanta, a kod powstał w rozmowie z Claude Code.
 
-**Zagraj w przeglądarce: https://jurek.win/**
+**Zagraj w przeglądarce: https://jurek.win/blockwars/**
 
 *A small browser 3D game (three.js, no build step) about a blocky hero fighting monsters across five worlds. The in-game text is in Polish.*
 
@@ -85,7 +85,7 @@ Lepszy miecz nie zamienia się na gorszy, a moc ciosu w podskoku z miecza dżung
 - `src/`: cała gra, podzielona na pliki. `src/main.js` to start i główna pętla, `src/worlds/` to światy, a `src/monsters/` to potwory.
 - `server.js`: mały serwer do podglądu, bez zależności.
 - `tests/smoke.mjs`: test zasad gry bez przeglądarki, uruchamiany przez `node tests/smoke.mjs`.
-- `.github/workflows/pages.yml`: publikacja na GitHub Pages po każdym wypchnięciu na `main`. Szczegóły są w [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): jak katalog jurek.win publikuje grę.
 - `CLAUDE.md`: zasady pracy nad grą z Claude Code.
 - `vendor/three.module.js`: [three.js](https://threejs.org/) w wersji 0.170.0 (licencja MIT).
 
