@@ -1,0 +1,17 @@
+name: Publikuj na jurek.win
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Uruchom publikację katalogu
+        env:
+          GH_TOKEN: ${{ secrets.JUREK_WIN_ACTIONS }}
+        run: gh workflow run pages.yml --repo gosuhiman/jurek.win --ref main
